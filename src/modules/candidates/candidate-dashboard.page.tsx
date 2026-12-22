@@ -35,15 +35,15 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Tabs/i
 import { Input } from '@/components/ui/Input/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/Select/index.js';
 import { Progress } from '@/components/ui/Loader/index.js';
-import { Avatar, AvatarFallback } from '@/components/ui/Avatar/index.js';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/Alert/index.js';
 import { Badge } from '@/components/ui/Badge/index.js';
 import { toast } from 'react-toastify';
 import {
-  Sparkles, Sun, Moon, LogOut, Briefcase, Calendar as CalendarIcon,
+  Sparkles, Briefcase, Calendar as CalendarIcon,
   ListTodo, CheckCircle2, XCircle, Trash2, Mail, Play, AlertCircle, Loader2, Timer,
-  Download, FileText, Video, PartyPopper
+  Download, FileText, Video, PartyPopper, FileSearch
 } from 'lucide-react';
+import { DashboardLayout, type NavItem } from '@/components/layout/DashboardLayout.js';
 
 interface Application {
   id: number;
@@ -100,7 +100,7 @@ const categorizeSkills = (skillRatings: any[]) => {
 };
 
 export function CandidateDashboardPage() {
-  const { user, logout, themeMode, toggleTheme, updateUser } = useAuth();
+  const { user, logout, updateUser } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -144,7 +144,7 @@ export function CandidateDashboardPage() {
     const currentList = appSlotsLists[appId] || [{ date: '', timeSlot: '10:00 - 11:00' }];
     const validSlots = currentList.filter(s => s.date !== '');
     if (validSlots.length === 0) {
-      alert('Please select a date.');
+      toast.error('Please select a date.');
       return;
     }
 
@@ -161,7 +161,7 @@ export function CandidateDashboardPage() {
     }
 
     if (selectedDate < minDate) {
-      alert(
+      toast.error(
         now.getHours() >= 17
           ? 'It is after 5:00 PM today. Please select tomorrow or a future date.'
           : 'Please select today or a future date.'
@@ -198,11 +198,17 @@ export function CandidateDashboardPage() {
     } else {
       const selectedJob = jobs.find((j: any) => j.id.toString() === jobIdStr);
       if (selectedJob) {
-        const reqs = Array.isArray(selectedJob.requirements) 
-          ? selectedJob.requirements.join('\n') 
-          : typeof selectedJob.requirements === 'string'
-            ? JSON.parse(selectedJob.requirements).join('\n')
-            : '';
+        let reqs = '';
+        if (Array.isArray(selectedJob.requiredSkills)) {
+          reqs = selectedJob.requiredSkills.join('\n');
+        } else if (typeof selectedJob.requiredSkills === 'string') {
+          try {
+            const parsed = JSON.parse(selectedJob.requiredSkills);
+            reqs = Array.isArray(parsed) ? parsed.join('\n') : selectedJob.requiredSkills;
+          } catch {
+            reqs = selectedJob.requiredSkills;
+          }
+        }
         setCustomJd(`${selectedJob.description}\n\nKey Requirements:\n${reqs}`);
       }
     }
@@ -685,92 +691,55 @@ export function CandidateDashboardPage() {
     );
   };
 
+  const candidateNavItems: NavItem[] = [
+    { key: 'applications', label: 'Applications', icon: <ListTodo className="w-4 h-4" />, badge: applications.length || undefined },
+    ...(hasShortlistedApp
+      ? [{ key: 'scheduler', label: 'Availability', icon: <CalendarIcon className="w-4 h-4" /> }]
+      : []),
+    { key: 'resume-optimization', label: 'Resume Optimizer', icon: <FileSearch className="w-4 h-4" /> },
+    { key: 'tests', label: 'My Tests', icon: <FileText className="w-4 h-4" />, onClick: () => navigate('/candidate/tests') },
+  ];
+
+  const candidateTitles: Record<string, { title: string; subtitle: string }> = {
+    applications: { title: `Welcome back, ${user?.fullName?.split(' ')[0] || 'Candidate'}`, subtitle: 'Track your applications, assessments, and interview steps.' },
+    scheduler: { title: 'Interview Availability', subtitle: 'Share preferred time slots with the recruiting team.' },
+    'resume-optimization': { title: 'Resume Optimizer', subtitle: 'Compare your CV against a job description and identify gaps.' },
+  };
+  const candHeader = candidateTitles[activeTab] || candidateTitles.applications;
+
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      {/* Navbar */}
-      <nav className="sticky top-0 z-50 border-b bg-background/80 backdrop-blur-xl">
-        <div className="container mx-auto px-4 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate('/')}>
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-zinc-800 to-black flex items-center justify-center shadow-md">
-              <Sparkles className="text-white w-4 h-4" />
-            </div>
-            <span className="font-bold text-lg tracking-tight">RecruitAI <span className="opacity-50 hidden sm:inline">Candidate</span></span>
-          </div>
-
-          <div className="flex items-center gap-2 sm:gap-4">
-            <Button variant="outline" size="sm" onClick={() => navigate('/candidate/tests')} className="font-bold gap-1.5 border-primary/30 text-primary hover:bg-primary/10">
-              <FileText className="w-4 h-4" /> <span className="hidden sm:inline">My Tests</span>
-            </Button>
-            <Button variant="ghost" size="icon" onClick={toggleTheme}>
-              {themeMode === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-destructive hover:text-destructive/90 hover:bg-destructive/10 font-bold gap-1.5"
-              onClick={async () => {
-                await logout();
-                navigate('/');
-              }}
-            >
-              <LogOut className="w-4 h-4" /> <span className="hidden sm:inline">Sign Out</span>
-            </Button>
-          </div>
-        </div>
-      </nav>
-
-      {/* Hero */}
-      <div className="relative overflow-hidden bg-gradient-to-b from-primary/5 to-background border-b py-8 sm:py-16">
-        <div className="container mx-auto px-4">
-          <div className="flex flex-col md:flex-row items-center gap-4 sm:gap-6">
-            <Avatar className="w-16 h-16 sm:w-24 sm:h-24 border-4 border-background shadow-xl">
-              <AvatarFallback className="bg-primary text-primary-foreground text-xl sm:text-3xl font-black">
-                {user?.fullName?.charAt(0)}
-              </AvatarFallback>
-            </Avatar>
-            <div className="text-center md:text-left">
-              <h1 className="text-2xl sm:text-4xl font-black tracking-tight mb-2">
-                Welcome back, {user?.fullName?.split(' ')[0]}!
-              </h1>
-              <p className="text-muted-foreground text-sm sm:text-lg">
-                Manage your applications, track your AI evaluation progress, and schedule interviews.
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="container mx-auto px-4 py-6 sm:py-8">
+    <DashboardLayout
+      navItems={candidateNavItems}
+      activeKey={activeTab}
+      onSelect={(val) => {
+        setActiveTab(val);
+        setSearchParams({});
+      }}
+      title={candHeader.title}
+      subtitle={candHeader.subtitle}
+      footerItems={[
+        { key: 'jobs', label: 'Browse Jobs', icon: <Briefcase className="w-4 h-4" />, onClick: () => navigate('/') },
+      ]}
+      headerActions={
+        <Button variant="outline" size="sm" onClick={() => navigate('/')} className="hidden sm:inline-flex gap-1.5 text-xs">
+          <Briefcase className="w-3.5 h-3.5" /> Browse Jobs
+        </Button>
+      }
+    >
+      <div>
         <Tabs value={activeTab} onValueChange={(val) => { setActiveTab(val); setSearchParams({}); }} className="w-full">
-          <div className="border-b mb-6 sm:mb-8 overflow-x-auto no-scrollbar">
-            <TabsList className="bg-transparent h-auto p-0 flex justify-start gap-4 sm:gap-8 flex-nowrap min-w-max">
-              <TabsTrigger
-                value="applications"
-                className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none px-0 pb-3 pt-2 font-bold text-sm sm:text-base whitespace-nowrap"
-              >
-                <ListTodo className="w-4 h-4 sm:w-5 sm:h-5 mr-2" /> My Applications
-              </TabsTrigger>
-              {hasShortlistedApp && (
-                <TabsTrigger
-                  value="scheduler"
-                  className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none px-0 pb-3 pt-2 font-bold text-sm sm:text-base whitespace-nowrap"
-                >
-                  <CalendarIcon className="w-4 h-4 sm:w-5 sm:h-5 mr-2" /> Interview Scheduler
-                </TabsTrigger>
-              )}
-              <TabsTrigger
-                value="resume-optimization"
-                className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none px-0 pb-3 pt-2 font-bold text-sm sm:text-base whitespace-nowrap"
-              >
-                <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 mr-2 text-primary" /> AI Resume Optimizer
-              </TabsTrigger>
+          <div className="sr-only">
+            <TabsList>
+              <TabsTrigger value="applications">Applications</TabsTrigger>
+              {hasShortlistedApp && <TabsTrigger value="scheduler">Availability</TabsTrigger>}
+              <TabsTrigger value="resume-optimization">Resume Optimizer</TabsTrigger>
             </TabsList>
           </div>
 
           <TabsContent value="applications" className="mt-0">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="lg:col-span-2">
-                <h2 className="text-xl sm:text-2xl font-bold tracking-tight mb-4 sm:mb-6">Application Pipeline</h2>
+                <h2 className="text-base font-semibold tracking-tight mb-4">Application Pipeline</h2>
 
                 {appsLoading && <Progress value={33} className="h-1.5 mb-6" />}
 
@@ -1864,7 +1833,7 @@ export function CandidateDashboardPage() {
         onDeleteAccountConfirm={handleDeleteAccountConfirm}
         isDeletingAccount={isDeletingAccount}
       />
-    </div>
+    </DashboardLayout>
   );
 }
 

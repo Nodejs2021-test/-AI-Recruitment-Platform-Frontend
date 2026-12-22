@@ -36,7 +36,7 @@ export function CandidateDetailsPage() {
 
   const [selectedSlotId, setSelectedSlotId] = useState<number | ''>('');
   const [interviewerName, setInterviewerName] = useState('');
-  const [meetingLink, setMeetingLink] = useState('https://meet.google.com/abc-defg-hij');
+  const [meetingLink, setMeetingLink] = useState('');
 
   const skillSearch = '';
   const [showAllSkills, setShowAllSkills] = useState(false);
@@ -371,7 +371,7 @@ export function CandidateDetailsPage() {
                     
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       {displayedSkills.map((sr: any) => {
-                        const displayRating = sr.rating <= 5 ? sr.rating * 2 : sr.rating;
+                        const displayRating = sr.rating ?? 0;
                         return (
                           <div key={sr.id} className="p-3 border rounded-xl bg-muted/10 space-y-2">
                             <div className="flex justify-between items-center text-sm font-bold">

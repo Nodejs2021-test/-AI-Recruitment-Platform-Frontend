@@ -14,7 +14,14 @@ export const PrivateRoute: React.FC<GuardProps> = ({ children, allowedRoles }) =
   const { isAuthenticated, user, isLoading } = useAuth();
 
   if (isLoading) {
-    return null;
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-6 h-6 rounded-full border-2 border-primary border-t-transparent animate-spin" />
+          <p className="text-xs text-muted-foreground font-medium">Loading workspace...</p>
+        </div>
+      </div>
+    );
   }
 
   if (!isAuthenticated || !user) {

@@ -37,10 +37,11 @@ import {
 } from 'recharts';
 import { Switch } from '@/components/ui/Switch/index.js';
 import { 
-  Sparkles, Sun, Moon, LogOut, Briefcase, Users, TrendingUp, Calendar, 
+  Briefcase, Users, TrendingUp, Calendar, 
   Plus, CheckCircle2, XCircle, Shield, FileText, Search,
-  ChevronLeft, ChevronRight
+  ChevronLeft, ChevronRight, BarChart3, ClipboardList
 } from 'lucide-react';
+import { DashboardLayout, type NavItem } from '@/components/layout/DashboardLayout.js';
 
 function formatTimeAgo(dateString: string) {
   const date = new Date(dateString);
@@ -85,7 +86,7 @@ const statusLabels: Record<string, string> = {
 };
 
 export function HRDashboardPage() {
-  const { logout, themeMode, toggleTheme } = useAuth();
+  const { themeMode } = useAuth();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('pipeline');
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -238,7 +239,7 @@ export function HRDashboardPage() {
     mutate: async (file: File) => {
       try {
         const formData = new FormData();
-        formData.append('file', file);
+        formData.append('jdFile', file);
         const data = await parseJdTrigger(formData).unwrap();
         setJobForm({
           title: data.title || '',
@@ -700,60 +701,58 @@ We look forward to speaking with you!`,
   ];
 
   const CHART_COLORS = themeMode === 'dark'
-    ? ['#ffffff', '#a3a3a3', '#525252', '#3b82f6', '#1e40af']
-    : ['#000000', '#4b5563', '#9ca3af', '#3b82f6', '#93c5fd'];
+    ? ['#60a5fa', '#34d399', '#fbbf24', '#a78bfa', '#94a3b8']
+    : ['#2563eb', '#10b981', '#d97706', '#475569', '#94a3b8'];
+
+  const hrNavItems: NavItem[] = [
+    { key: 'pipeline', label: 'Candidates', icon: <Users className="w-4 h-4" />, badge: applicants.length || undefined },
+    { key: 'jobs', label: 'Jobs', icon: <Briefcase className="w-4 h-4" />, badge: metricsData?.metrics?.activeJobs },
+    { key: 'tests', label: 'Assessments', icon: <ClipboardList className="w-4 h-4" /> },
+    { key: 'calendar', label: 'Interviews', icon: <Calendar className="w-4 h-4" />, badge: metricsData?.metrics?.scheduledInterviews },
+    { key: 'insights', label: 'Analytics', icon: <BarChart3 className="w-4 h-4" /> },
+    { key: 'audit', label: 'Audit Logs', icon: <Shield className="w-4 h-4" /> },
+  ];
+
+  const hrTitles: Record<string, { title: string; subtitle: string }> = {
+    pipeline: { title: 'Candidate Pipeline', subtitle: 'Track and review applicants across every hiring stage.' },
+    tests: { title: 'Assessments', subtitle: 'Review technical test scores, breakdowns, and reports.' },
+    calendar: { title: 'Interview Schedule', subtitle: 'Manage upcoming interviews, reminders, and feedback.' },
+    jobs: { title: 'Job Postings', subtitle: 'Create, edit, and manage open positions.' },
+    insights: { title: 'Hiring Analytics', subtitle: 'Pipeline distribution and key recruitment metrics.' },
+    audit: { title: 'Audit Logs', subtitle: 'System activity and hiring action history.' },
+  };
+
+  const currentHeader = hrTitles[activeTab] || hrTitles.pipeline;
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      {/* Navbar */}
-      <nav className="sticky top-0 z-50 border-b bg-background/80 backdrop-blur-xl">
-        <div className="container mx-auto px-4 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate('/')}>
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-zinc-800 to-black flex items-center justify-center shadow-md">
-              <Sparkles className="text-white w-4 h-4" />
-            </div>
-            <span className="font-bold text-lg tracking-tight">RecruitAI <span className="opacity-50 hidden sm:inline">HR Workspace</span></span>
-          </div>
-
-          <div className="flex items-center gap-2 sm:gap-4">
-            <Button variant="ghost" size="icon" onClick={toggleTheme}>
-              {themeMode === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-            </Button>
-            <Button 
-              variant="ghost" 
-              size="sm"
-              className="text-destructive hover:text-destructive/90 hover:bg-destructive/10 font-bold gap-1.5"
-              onClick={async () => {
-                await logout();
-                navigate('/');
-              }}
-            >
-              <LogOut className="w-4 h-4" /> <span className="hidden sm:inline">Sign Out</span>
-            </Button>
-          </div>
-        </div>
-      </nav>
-
-      {/* Main Container */}
-      <div className="container mx-auto px-4 py-6 sm:py-8">
-
-        {metricsLoading && <Progress value={33} className="h-1.5 mb-8" />}
+    <DashboardLayout
+      navItems={hrNavItems}
+      activeKey={activeTab}
+      onSelect={setActiveTab}
+      title={currentHeader.title}
+      subtitle={currentHeader.subtitle}
+      footerItems={[
+        { key: 'portal', label: 'Public Job Board', icon: <FileText className="w-4 h-4" />, onClick: () => navigate('/') },
+      ]}
+    >
+      <div>
+        {metricsLoading && <Progress value={33} className="h-1 mb-6" />}
         {metricsData && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 mb-6 sm:mb-8">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 mb-6">
             {[
-              { label: 'Active Jobs', value: metricsData.metrics.activeJobs, icon: <Briefcase className="w-4 h-4 sm:w-5 sm:h-5" /> },
-              { label: 'Total Applicants', value: metricsData.metrics.totalCandidates, icon: <Users className="w-4 h-4 sm:w-5 sm:h-5" /> },
-              { label: 'New Apps', value: metricsData.metrics.newApplications, icon: <Sparkles className="w-4 h-4 sm:w-5 sm:h-5" /> },
-              { label: 'Shortlisted', value: metricsData.metrics.shortlisted, icon: <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5" /> },
-              { label: 'Scheduled', value: metricsData.metrics.scheduledInterviews, icon: <Calendar className="w-4 h-4 sm:w-5 sm:h-5" /> },
+              { label: 'Active Jobs', value: metricsData.metrics.activeJobs, icon: <Briefcase className="w-4 h-4" /> },
+              { label: 'Applicants', value: metricsData.metrics.totalCandidates, icon: <Users className="w-4 h-4" /> },
+              { label: 'New', value: metricsData.metrics.newApplications, icon: <ClipboardList className="w-4 h-4" /> },
+              { label: 'Shortlisted', value: metricsData.metrics.shortlisted, icon: <TrendingUp className="w-4 h-4" /> },
+              { label: 'Scheduled', value: metricsData.metrics.scheduledInterviews, icon: <Calendar className="w-4 h-4" /> },
             ].map((card, idx) => (
-              <Card key={idx} className="overflow-hidden">
-                <CardContent className="p-4 sm:p-6">
-                  <div className="flex justify-between items-start mb-2">
-                    <span className="text-[10px] sm:text-xs font-bold text-muted-foreground uppercase tracking-wider">{card.label}</span>
-                    <div className="text-muted-foreground">{card.icon}</div>
+              <Card key={idx} className="shadow-none">
+                <CardContent className="p-4">
+                  <div className="flex justify-between items-center mb-1.5">
+                    <span className="text-xs font-medium text-muted-foreground">{card.label}</span>
+                    <div className="text-muted-foreground/70">{card.icon}</div>
                   </div>
-                  <h3 className="text-xl sm:text-3xl font-black tracking-tight">{card.value}</h3>
+                  <h3 className="text-2xl font-semibold tracking-tight tabular-nums">{card.value}</h3>
                 </CardContent>
               </Card>
             ))}
@@ -761,33 +760,20 @@ We look forward to speaking with you!`,
         )}
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <div className="border-b mb-6 sm:mb-8 overflow-x-auto no-scrollbar">
-            <TabsList className="bg-transparent h-auto p-0 flex justify-start gap-4 sm:gap-8 flex-nowrap min-w-max">
-              <TabsTrigger value="pipeline" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none px-0 pb-3 pt-2 font-bold text-sm sm:text-base whitespace-nowrap">
-                Applicant Pipeline
-              </TabsTrigger>
-              <TabsTrigger value="tests" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none px-0 pb-3 pt-2 font-bold text-sm sm:text-base whitespace-nowrap">
-                Assessment Tests
-              </TabsTrigger>
-              <TabsTrigger value="calendar" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none px-0 pb-3 pt-2 font-bold text-sm sm:text-base whitespace-nowrap">
-                Calendar
-              </TabsTrigger>
-              <TabsTrigger value="jobs" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none px-0 pb-3 pt-2 font-bold text-sm sm:text-base whitespace-nowrap">
-                Manage Postings
-              </TabsTrigger>
-              <TabsTrigger value="insights" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none px-0 pb-3 pt-2 font-bold text-sm sm:text-base whitespace-nowrap">
-                AI Insights
-              </TabsTrigger>
-              <TabsTrigger value="audit" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none px-0 pb-3 pt-2 font-bold text-sm sm:text-base whitespace-nowrap">
-                Audit Logs
-              </TabsTrigger>
+          <div className="sr-only">
+            <TabsList>
+              <TabsTrigger value="pipeline">Pipeline</TabsTrigger>
+              <TabsTrigger value="tests">Tests</TabsTrigger>
+              <TabsTrigger value="calendar">Calendar</TabsTrigger>
+              <TabsTrigger value="jobs">Jobs</TabsTrigger>
+              <TabsTrigger value="insights">Analytics</TabsTrigger>
+              <TabsTrigger value="audit">Audit</TabsTrigger>
             </TabsList>
           </div>
 
-
           <TabsContent value="pipeline" className="mt-0 space-y-4">
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-2xl font-bold tracking-tight">Candidate Pipeline</h2>
+            <div className="flex justify-between items-center mb-3">
+              <h2 className="text-base font-semibold tracking-tight">All Applicants</h2>
             </div>
             
             <Card>
@@ -1325,7 +1311,7 @@ We look forward to speaking with you!`,
         isSendingReminder={sendReminderMutation.isPending}
         reminderLogs={reminderLogs}
       />
-    </div>
+    </DashboardLayout>
   );
 }
 

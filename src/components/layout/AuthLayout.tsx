@@ -1,5 +1,6 @@
 import React from 'react';
-import { Sparkles } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
+import { BrandLogo } from './BrandLogo.js';
 
 interface AuthLayoutProps {
   children: React.ReactNode;
@@ -11,25 +12,51 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, marketingTitle
   return (
     <div className="min-h-screen flex bg-background">
       {/* Left Side: Auth Form */}
-      <div className="w-full md:w-5/12 lg:w-4/12 flex flex-col justify-center px-4 sm:px-8 md:px-12 py-8 sm:py-12 bg-card border-b md:border-b-0 md:border-r z-10 relative">
+      <div className="w-full md:w-5/12 lg:w-[440px] flex flex-col justify-center px-6 sm:px-10 py-10 bg-card border-b md:border-b-0 md:border-r z-10 relative shrink-0">
         {children}
       </div>
 
-      {/* Right Side: Marketing Visuals */}
-      <div className="hidden md:flex md:w-7/12 lg:w-8/12 flex-col justify-center items-center relative overflow-hidden bg-zinc-950">
-        <div className="absolute top-[10%] left-[20%] w-[40vw] h-[40vw] rounded-full bg-blue-500/10 blur-[80px]" />
-        <div className="absolute bottom-[10%] right-[10%] w-[30vw] h-[30vw] rounded-full bg-indigo-500/10 blur-[80px]" />
+      {/* Right Side: Enterprise Panel */}
+      <div className="hidden md:flex flex-1 flex-col justify-between p-12 lg:p-16 relative overflow-hidden bg-slate-950 text-slate-100">
+        <div
+          className="absolute inset-0 opacity-[0.06]"
+          style={{
+            backgroundImage:
+              'linear-gradient(to right, #94a3b8 1px, transparent 1px), linear-gradient(to bottom, #94a3b8 1px, transparent 1px)',
+            backgroundSize: '40px 40px',
+          }}
+        />
 
-        <div className="relative z-10 max-w-2xl text-center px-8">
-          <div className="inline-flex p-4 mb-8 rounded-xl bg-zinc-900/50 backdrop-blur-xl border border-white/10 shadow-2xl">
-            <Sparkles className="w-16 h-16 text-zinc-100" />
-          </div>
-          <h2 className="text-5xl lg:text-6xl font-black tracking-tight mb-6 leading-[1.1] text-white">
+        <div className="relative z-10">
+          <BrandLogo inverted />
+        </div>
+
+        <div className="relative z-10 max-w-lg">
+          <h2 className="text-3xl lg:text-4xl font-semibold tracking-tight mb-4 leading-tight text-white">
             {marketingTitle}
           </h2>
-          <p className="text-xl text-zinc-400 font-medium leading-relaxed max-w-xl mx-auto">
+          <p className="text-base text-slate-400 leading-relaxed mb-8">
             {marketingDesc}
           </p>
+
+          <ul className="space-y-3 text-sm text-slate-300">
+            <li className="flex items-center gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0" />
+              Structured resume screening and skill-gap insights
+            </li>
+            <li className="flex items-center gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0" />
+              Adaptive technical assessments with detailed reports
+            </li>
+            <li className="flex items-center gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0" />
+              End-to-end scheduling, interviews, and hiring audit trail
+            </li>
+          </ul>
+        </div>
+
+        <div className="relative z-10 text-xs text-slate-500">
+          Enterprise Talent Acquisition Workspace
         </div>
       </div>
     </div>

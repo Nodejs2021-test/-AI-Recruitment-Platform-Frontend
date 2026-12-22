@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useGetJobsQuery } from './jobs.api.js';
 import { 
   useGetCandidateApplicationsQuery, 
@@ -6,7 +6,7 @@ import {
   useGetCandidateProfileQuery,
   useUpgradeCandidateMutation
 } from '@/modules/candidates/index.js';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider.js';
 import { Button } from '@/components/ui/Button/index.js';
 import { Input } from '@/components/ui/Input/index.js';
@@ -17,7 +17,9 @@ import { Card, CardContent } from '@/components/ui/Card/index.js';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/Alert/index.js';
 import { Progress } from '@/components/ui/Loader/index.js';
 import { toast } from 'react-toastify';
-import { Search, MapPin, Briefcase, Sun, Moon, LogOut, LayoutDashboard, Sparkles, TrendingUp, DollarSign, Clock, AlertCircle, Filter, ChevronDown, ChevronUp } from 'lucide-react';
+import { Search, MapPin, Briefcase, Sun, Moon, LogOut, LayoutDashboard, TrendingUp, DollarSign, Clock, AlertCircle, Filter, ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
+import { BrandLogo } from '@/components/layout/BrandLogo.js';
+import { APPLICATION_STATUS_LABELS, getStatusBadgeClass } from '@/utils/statusConfig.js';
 
 interface Job {
   id: number;
@@ -36,12 +38,14 @@ interface Job {
 export function JobPortalPage() {
   const { user, logout, themeMode, toggleTheme, updateUser } = useAuth();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   // Filters
   const [keyword, setKeyword] = useState('');
   const [department, setDepartment] = useState('all');
   const [location, setLocation] = useState('');
   const [experience, setExperience] = useState('');
+  const [highlightedJobId, setHighlightedJobId] = useState<number | null>(null);
 
   // Upgrade Modal State
   const [upgradeOpen, setUpgradeOpen] = useState(false);
@@ -76,6 +80,44 @@ export function JobPortalPage() {
   // Mutation for applying using RTK Query
   const [applyJob] = useApplyJobMutation();
   const [upgradeCandidate, { isLoading: isUpgrading }] = useUpgradeCandidateMutation();
+
+  // Derive department options dynamically from loaded jobs
+  const departments = useMemo(() => {
+    const unique = new Set<string>();
+    jobs.forEach((j: Job) => {
+      if (j.department && j.department.trim()) {
+        unique.add(j.department.trim());
+      }
+    });
+    return Array.from(unique).sort((a, b) => a.localeCompare(b));
+  }, [jobs]);
+
+  // Handle post-login redirect with ?applyJobId=<id>
+  useEffect(() => {
+    const rawApplyJobId = searchParams.get('applyJobId');
+    if (!rawApplyJobId || !user || user.role?.toUpperCase() !== 'CANDIDATE' || isLoading || jobs.length === 0) {
+      return;
+    }
+    const targetId = Number(rawApplyJobId);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('applyJobId');
+    setSearchParams(nextParams, { replace: true });
+
+    if (!Number.isFinite(targetId)) return;
+    const targetJob = jobs.find((j: Job) => j.id === targetId);
+    if (!targetJob) return;
+
+    setHighlightedJobId(targetId);
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`job-card-${targetId}`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+
+    const alreadyApplied = applications.some((app: any) => app.jobId === targetId);
+    if (!alreadyApplied) {
+      toast.info(`Ready to apply for ${targetJob.title}. Click "Apply Now" to submit.`);
+    }
+  }, [searchParams, setSearchParams, user, isLoading, jobs, applications]);
 
   const handleApplyClick = async (job: Job) => {
     if (!user) {
@@ -120,14 +162,9 @@ export function JobPortalPage() {
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
       {/* Navbar */}
-      <nav className="sticky top-0 z-50 border-b bg-background/80 backdrop-blur-xl">
-        <div className="container mx-auto px-4 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate('/')}>
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-zinc-800 to-black flex items-center justify-center shadow-md">
-              <Sparkles className="text-white w-4 h-4" />
-            </div>
-            <span className="font-bold text-lg tracking-tight">RecruitAI</span>
-          </div>
+      <nav className="sticky top-0 z-50 border-b bg-card/95 backdrop-blur">
+        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
+          <BrandLogo onClick={() => navigate('/')} />
 
           <div className="flex items-center gap-2 sm:gap-4">
             <Button variant="ghost" size="icon" onClick={toggleTheme}>
@@ -173,21 +210,23 @@ export function JobPortalPage() {
         </div>
       </nav>
 
-      {/* Hero Header */}
-      <header className="relative py-12 sm:py-20 lg:py-28 text-center overflow-hidden border-b bg-gradient-to-b from-primary/5 to-background">
-        <div className="absolute top-[-10%] left-[20%] w-[30vw] h-[30vw] rounded-full bg-blue-500/10 blur-[80px]" />
-        <div className="absolute bottom-[-10%] right-[20%] w-[25vw] h-[25vw] rounded-full bg-indigo-500/10 blur-[80px]" />
-        
-        <div className="container relative z-10 px-4 mx-auto">
-          <Badge variant="secondary" className="mb-4 sm:mb-6 py-1.5 px-4 text-xs sm:text-sm font-semibold rounded-full">
-            <Sparkles className="w-4 h-4 mr-2 text-primary" /> AI-Powered Recruitment
-          </Badge>
-          <h1 className="text-3xl sm:text-5xl lg:text-7xl font-black tracking-tight mb-4 sm:mb-6 max-w-4xl mx-auto leading-tight">
-            Discover roles that match your <span className="bg-clip-text text-transparent bg-gradient-to-r from-blue-500 to-indigo-600">true potential</span>.
-          </h1>
-          <p className="text-base sm:text-xl text-muted-foreground mb-6 sm:mb-10 max-w-2xl mx-auto font-medium">
-            Our autonomous AI evaluator seamlessly matches your skills with top companies, fast-tracking you directly to the interview stage.
-          </p>
+      {/* Clean Enterprise Header */}
+      <header className="border-b bg-card">
+        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 py-10 sm:py-12 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="max-w-2xl">
+            <p className="text-xs font-semibold uppercase tracking-wider text-primary mb-2">Open Positions</p>
+            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground mb-2">
+              Find your next role
+            </h1>
+            <p className="text-sm sm:text-base text-muted-foreground">
+              Browse active openings across departments. Apply with your stored resume and track every stage in one place.
+            </p>
+          </div>
+          {!isLoading && (
+            <div className="text-sm text-muted-foreground tabular-nums shrink-0">
+              <span className="font-semibold text-foreground">{jobs.length}</span> open {jobs.length === 1 ? 'role' : 'roles'}
+            </div>
+          )}
         </div>
       </header>
 
@@ -231,10 +270,9 @@ export function JobPortalPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All Departments</SelectItem>
-                    <SelectItem value="Engineering">Engineering</SelectItem>
-                    <SelectItem value="Product">Product</SelectItem>
-                    <SelectItem value="Design">Design</SelectItem>
-                    <SelectItem value="Marketing">Marketing</SelectItem>
+                    {departments.map((dept) => (
+                      <SelectItem key={dept} value={dept}>{dept}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
 
@@ -286,25 +324,31 @@ export function JobPortalPage() {
               {jobs.map((job: Job) => {
                 const app = getApplicationForJob(job);
                 return (
-                  <Card key={job.id} className="overflow-hidden hover:shadow-lg transition-all border-muted/60">
+                  <Card
+                    id={`job-card-${job.id}`}
+                    key={job.id}
+                    className={`overflow-hidden hover:shadow-lg transition-all ${
+                      highlightedJobId === job.id ? 'border-primary ring-2 ring-primary/30' : 'border-muted/60'
+                    }`}
+                  >
                     <CardContent className="p-0">
                       <div className="grid grid-cols-1 md:grid-cols-3">
                         <div className="md:col-span-2 p-6 md:p-8">
-                          <div className="flex gap-2 mb-4">
-                            <Badge variant="secondary" className="bg-blue-500/10 text-blue-500 hover:bg-blue-500/20">{job.department}</Badge>
-                            <Badge variant="outline" className="border-indigo-500/30 text-indigo-500">{job.employmentType}</Badge>
+                          <div className="flex flex-wrap gap-2 mb-3">
+                            <Badge variant="secondary" className="font-medium">{job.department}</Badge>
+                            <Badge variant="outline" className="font-medium">{job.employmentType}</Badge>
                             
                             {user && (user as any).membershipType === 'Premium' && job.matchPercentage !== undefined ? (
-                              <Badge className="bg-emerald-500/10 text-emerald-500 border-emerald-500/20 font-bold ml-2">
-                                <Sparkles className="w-3 h-3 mr-1 animate-pulse" /> {job.matchPercentage}% Match
+                              <Badge variant="outline" className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20 font-medium tabular-nums">
+                                {job.matchPercentage}% Match
                               </Badge>
                             ) : (
                               <Badge 
                                 variant="outline" 
-                                className="border-yellow-500/20 bg-yellow-500/5 text-yellow-600 dark:text-yellow-400 font-bold ml-2 cursor-pointer hover:bg-yellow-500/10"
+                                className="text-muted-foreground font-medium cursor-pointer hover:text-foreground hover:border-foreground/30"
                                 onClick={() => setUpgradeOpen(true)}
                               >
-                                <Sparkles className="w-3 h-3 mr-1 text-yellow-500" /> Unlock Match %
+                                Match % (Premium)
                               </Badge>
                             )}
                           </div>
@@ -342,10 +386,10 @@ export function JobPortalPage() {
                                 {applyingJobId === job.id ? 'Applying...' : 'Apply Now'}
                               </Button>
                             ) : (
-                              <div className="text-center p-3 bg-muted rounded-xl border">
-                                <p className="text-sm font-bold text-muted-foreground mb-1">Already Applied</p>
-                                <Badge variant="outline" className="font-bold bg-primary/5 text-primary border-primary/20">
-                                  Status: {app.status.replace(/_/g, ' ')}
+                              <div className="text-center p-3 bg-muted/50 rounded-md border">
+                                <p className="text-xs font-medium text-muted-foreground mb-1.5">Applied</p>
+                                <Badge variant="outline" className={`font-medium ${getStatusBadgeClass(app.status)}`}>
+                                  {APPLICATION_STATUS_LABELS[app.status] || app.status.replace(/_/g, ' ')}
                                 </Badge>
                               </div>
                             )}
@@ -363,52 +407,52 @@ export function JobPortalPage() {
 
       {/* Premium Upgrade Modal */}
       <Dialog open={upgradeOpen} onOpenChange={setUpgradeOpen}>
-        <DialogContent className="sm:max-w-md bg-zinc-950 border border-yellow-500/20 text-white">
+        <DialogContent className="sm:max-w-md bg-card border border-border text-card-foreground">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-2xl font-black tracking-tight text-white">
-              <Sparkles className="w-6 h-6 text-yellow-500 animate-pulse" /> Upgrade to Premium
+            <DialogTitle className="flex items-center gap-2 text-2xl font-bold tracking-tight text-foreground">
+              <Sparkles className="w-6 h-6 text-amber-500" /> Upgrade to Premium
             </DialogTitle>
-            <DialogDescription className="text-zinc-400 font-medium mt-1">
+            <DialogDescription className="text-muted-foreground font-medium mt-1">
               Unlock the full power of RecruitAI's autonomous evaluation suite.
             </DialogDescription>
           </DialogHeader>
 
           <div className="py-6 space-y-4">
-            <div className="border border-yellow-500/20 rounded-xl p-5 bg-yellow-500/5 space-y-3.5">
+            <div className="border border-amber-500/30 rounded-xl p-5 bg-amber-500/10 space-y-3.5">
               <div className="flex items-start gap-3">
-                <Sparkles className="w-5 h-5 text-yellow-500 shrink-0 mt-0.5" />
+                <Sparkles className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
                 <div>
-                  <h4 className="font-bold text-sm text-foreground">AI-Powered Job Match Percentage</h4>
-                  <p className="text-xs text-zinc-400 mt-0.5">Automatically calculate how well your CV fits every job description instantly.</p>
+                  <h4 className="font-semibold text-sm text-foreground">AI-Powered Job Match Percentage</h4>
+                  <p className="text-xs text-muted-foreground mt-0.5">Automatically calculate how well your CV fits every job description instantly.</p>
                 </div>
               </div>
               <div className="flex items-start gap-3">
-                <Sparkles className="w-5 h-5 text-yellow-500 shrink-0 mt-0.5" />
+                <Sparkles className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
                 <div>
-                  <h4 className="font-bold text-sm text-foreground">AI CV Analysis</h4>
-                  <p className="text-xs text-zinc-400 mt-0.5">Structured extraction of your core skills, certifications, languages, and project experience.</p>
+                  <h4 className="font-semibold text-sm text-foreground">AI CV Analysis</h4>
+                  <p className="text-xs text-muted-foreground mt-0.5">Structured extraction of your core skills, certifications, languages, and project experience.</p>
                 </div>
               </div>
               <div className="flex items-start gap-3">
-                <Sparkles className="w-5 h-5 text-yellow-500 shrink-0 mt-0.5" />
+                <Sparkles className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
                 <div>
-                  <h4 className="font-bold text-sm text-foreground">AI Resume Improvement Suggestions</h4>
-                  <p className="text-xs text-zinc-400 mt-0.5">Get personalized keywords recommendations and increase your ATS matching score.</p>
+                  <h4 className="font-semibold text-sm text-foreground">AI Resume Improvement Suggestions</h4>
+                  <p className="text-xs text-muted-foreground mt-0.5">Get personalized keywords recommendations and increase your ATS matching score.</p>
                 </div>
               </div>
             </div>
 
             <div className="text-center py-2">
-              <span className="text-3xl font-black text-white">$19</span>
-              <span className="text-zinc-400 text-sm font-medium"> / one-time upgrade</span>
+              <span className="text-3xl font-bold text-foreground">$19</span>
+              <span className="text-muted-foreground text-sm font-medium"> / one-time upgrade</span>
             </div>
           </div>
 
           <DialogFooter>
-            <Button variant="ghost" className="text-zinc-400 hover:text-white" onClick={() => setUpgradeOpen(false)} disabled={isUpgrading}>
+            <Button variant="ghost" onClick={() => setUpgradeOpen(false)} disabled={isUpgrading}>
               Maybe Later
             </Button>
-            <Button onClick={handleUpgradeSubmit} disabled={isUpgrading} className="font-bold bg-yellow-500 hover:bg-yellow-600 text-zinc-950">
+            <Button onClick={handleUpgradeSubmit} disabled={isUpgrading} className="font-semibold">
               {isUpgrading ? 'Upgrading...' : 'Upgrade Now'}
             </Button>
           </DialogFooter>

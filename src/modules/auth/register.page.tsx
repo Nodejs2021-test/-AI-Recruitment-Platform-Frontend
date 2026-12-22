@@ -4,7 +4,7 @@ import { RegisterForm } from './register-form.component.js';
 import { AuthLayout } from '@/components/layout/AuthLayout.js';
 import { Button } from '@/components/ui/Button/index.js';
 import { useAuth } from '@/app/providers/AuthProvider.js';
-import { Sparkles } from 'lucide-react';
+import { BrandLogo } from '@/components/layout/BrandLogo.js';
 
 export function RegisterPage() {
   const navigate = useNavigate();
@@ -30,18 +30,15 @@ export function RegisterPage() {
 
   return (
     <AuthLayout
-      marketingTitle={<>Hire Smarter.<br /><span className="text-zinc-500">Scale Faster.</span></>}
-      marketingDesc="Experience the next generation of recruitment. Our AI autonomously parses resumes, evaluates candidate skills, and seamlessly schedules interviews so you can focus on building your dream team."
+      marketingTitle={<>Structured hiring.<br /><span className="text-slate-400">Clearer decisions.</span></>}
+      marketingDesc="Manage open roles, evaluate candidates with transparent assessments, and coordinate interviews from a single workspace."
     >
-      <div className="mb-10 flex items-center gap-3">
-        <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-zinc-800 to-black flex items-center justify-center shadow-lg">
-          <Sparkles className="text-white w-5 h-5" />
-        </div>
-        <h1 className="text-2xl font-black tracking-tight text-foreground">RecruitAI</h1>
+      <div className="mb-8">
+        <BrandLogo onClick={() => navigate('/')} />
       </div>
 
-      <h2 className="text-3xl font-extrabold tracking-tight mb-2">Create an account</h2>
-      <p className="text-muted-foreground font-medium mb-8">Join the future of AI-driven recruitment.</p>
+      <h2 className="text-2xl font-semibold tracking-tight mb-1.5">Create account</h2>
+      <p className="text-sm text-muted-foreground mb-6">Upload your resume once to apply and track progress.</p>
 
       <RegisterForm />
 
