@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button/index.js';
 import { FormInput } from '@/components/forms/FormInput.js';
 import { Alert, AlertDescription } from '@/components/ui/Alert/index.js';
 import { Mail, Lock, User as UserIcon, Phone, AlertCircle, Sparkles } from 'lucide-react';
+import { getResumeFileError } from '@/utils/resume-file.js';
 
 export function RegisterForm() {
   const { register: signup } = useAuth();
@@ -165,15 +166,23 @@ export function RegisterForm() {
         </div>
 
         <div className="space-y-1">
-          <label className="text-sm font-semibold text-foreground">Upload CV / Resume (PDF, DOC, DOCX)</label>
+          <label className="text-sm font-semibold text-foreground">Upload CV / Resume (PDF, DOC, DOCX; up to 10 MB)</label>
           <div className="flex flex-col gap-1.5 border border-dashed rounded-md p-3.5 bg-card">
             <input 
               type="file" 
               accept=".pdf,.doc,.docx"
               onChange={(e) => {
                 if (e.target.files && e.target.files.length > 0) {
-                  setResumeFile(e.target.files[0]);
-                  setResumeError('');
+                  const file = e.target.files[0];
+                  const validationError = getResumeFileError(file);
+                  if (validationError) {
+                    setResumeFile(null);
+                    setResumeError(validationError);
+                    e.target.value = '';
+                  } else {
+                    setResumeFile(file);
+                    setResumeError('');
+                  }
                 }
               }} 
               className="w-full text-sm text-muted-foreground file:mr-4 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-zinc-800 file:text-white hover:file:bg-zinc-700 cursor-pointer"

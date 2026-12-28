@@ -44,6 +44,7 @@ import {
   Download, FileText, Video, PartyPopper, FileSearch
 } from 'lucide-react';
 import { DashboardLayout, type NavItem } from '@/components/layout/DashboardLayout.js';
+import { getResumeFileError } from '@/utils/resume-file.js';
 import {
   getBrowserTimeZone,
   getLocalDateInputValue,
@@ -452,7 +453,13 @@ export function CandidateDashboardPage() {
   const handleReplaceResume = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files || e.target.files.length === 0) return;
     const file = e.target.files[0];
-    
+    const validationError = getResumeFileError(file);
+    if (validationError) {
+      toast.error(validationError);
+      e.target.value = '';
+      return;
+    }
+
     setIsReplacingCv(true);
     const formData = new FormData();
     formData.append('resume', file);
@@ -464,6 +471,7 @@ export function CandidateDashboardPage() {
       toast.error(error.data?.error || 'Failed to update resume CV.');
     } finally {
       setIsReplacingCv(false);
+      e.target.value = '';
     }
   };
 

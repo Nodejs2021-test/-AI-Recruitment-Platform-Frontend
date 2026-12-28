@@ -4,6 +4,7 @@ import {
   useGetCandidateApplicationsQuery, 
   useApplyJobMutation,
   useGetCandidateProfileQuery,
+  useUpdateCvMutation,
   useUpgradeCandidateMutation
 } from '@/modules/candidates/index.js';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -17,9 +18,10 @@ import { Card, CardContent } from '@/components/ui/Card/index.js';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/Alert/index.js';
 import { Progress } from '@/components/ui/Loader/index.js';
 import { toast } from 'react-toastify';
-import { Search, MapPin, Briefcase, Sun, Moon, LogOut, LayoutDashboard, TrendingUp, DollarSign, Clock, AlertCircle, Filter, ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
+import { Search, MapPin, Briefcase, Sun, Moon, LogOut, LayoutDashboard, TrendingUp, DollarSign, Clock, AlertCircle, Filter, ChevronDown, ChevronUp, Sparkles, Upload } from 'lucide-react';
 import { BrandLogo } from '@/components/layout/BrandLogo.js';
 import { APPLICATION_STATUS_LABELS, getStatusBadgeClass } from '@/utils/statusConfig.js';
+import { getResumeFileError } from '@/utils/resume-file.js';
 
 interface Job {
   id: number;
@@ -50,12 +52,15 @@ export function JobPortalPage() {
   // Upgrade Modal State
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
+  const [resumeRequiredJob, setResumeRequiredJob] = useState<Job | null>(null);
+  const [resumeFile, setResumeFile] = useState<File | null>(null);
+  const [resumeFileError, setResumeFileError] = useState('');
 
   // Local applying state to prevent global loading on all cards
   const [applyingJobId, setApplyingJobId] = useState<number | null>(null);
 
   // Fetch candidate profile to check if they have a stored resume
-  const { data: profile } = useGetCandidateProfileQuery(undefined, {
+  const { data: profile, isLoading: isProfileLoading, refetch: refetchProfile } = useGetCandidateProfileQuery(undefined, {
     skip: !user || user.role !== 'CANDIDATE',
   });
 
@@ -79,6 +84,7 @@ export function JobPortalPage() {
 
   // Mutation for applying using RTK Query
   const [applyJob] = useApplyJobMutation();
+  const [updateCv, { isLoading: isUploadingResume }] = useUpdateCvMutation();
   const [upgradeCandidate, { isLoading: isUpgrading }] = useUpgradeCandidateMutation();
 
   // Derive department options dynamically from loaded jobs
@@ -129,22 +135,72 @@ export function JobPortalPage() {
       return;
     }
 
-    const hasResume = profile?.resumes && profile.resumes.length > 0;
+    let candidateProfile = profile;
+    if (isProfileLoading || !candidateProfile) {
+      try {
+        const result = await refetchProfile();
+        if (result.error) {
+          toast.error('Could not verify your saved CV. Please try again.');
+          return;
+        }
+        candidateProfile = result.data;
+      } catch {
+        toast.error('Could not verify your saved CV. Please try again.');
+        return;
+      }
+    }
+
+    const hasResume = candidateProfile?.resumeAvailable
+      ?? candidateProfile?.resumes?.some((resume: any) => resume.available !== false)
+      ?? false;
     if (!hasResume) {
-      toast.error('No CV uploaded. Please upload a CV in your profile tab first.');
-      navigate('/candidate-dashboard');
+      setResumeRequiredJob(job);
+      setResumeFile(null);
+      setResumeFileError('');
       return;
     }
 
+    await submitJobApplication(job);
+  };
+
+  const submitJobApplication = async (job: Job) => {
     setApplyingJobId(job.id);
     try {
       await applyJob({ jobId: job.id }).unwrap();
       toast.success('CV fetched automatically. Calibrate your skills to begin assessment.');
       navigate('/candidate-dashboard');
     } catch (err: any) {
-      toast.error(err.data?.error || err.error || 'Failed to submit application. Please try again.');
+      const message = err.data?.error || err.error || 'Failed to submit application. Please try again.';
+      if (err.status === 409 && /cv|resume/i.test(message)) {
+        setResumeRequiredJob(job);
+        setResumeFile(null);
+        setResumeFileError('');
+      } else {
+        toast.error(message);
+      }
     } finally {
       setApplyingJobId(null);
+    }
+  };
+
+  const handleResumeUploadAndApply = async () => {
+    if (!resumeRequiredJob || !resumeFile) return;
+    const validationError = getResumeFileError(resumeFile);
+    if (validationError) {
+      setResumeFileError(validationError);
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append('resume', resumeFile);
+    try {
+      await updateCv(formData).unwrap();
+      toast.success('CV uploaded and ready. Submitting your application…');
+      setResumeRequiredJob(null);
+      setResumeFile(null);
+      await submitJobApplication(resumeRequiredJob);
+    } catch (err: any) {
+      toast.error(err.data?.error || err.error || 'Could not upload your CV. Please try again.');
     }
   };
 
@@ -406,6 +462,67 @@ export function JobPortalPage() {
       </main>
 
       {/* Premium Upgrade Modal */}
+      <Dialog
+        open={Boolean(resumeRequiredJob)}
+        onOpenChange={(open) => {
+          if (!open && !isUploadingResume && applyingJobId === null) {
+            setResumeRequiredJob(null);
+            setResumeFile(null);
+            setResumeFileError('');
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Upload className="h-5 w-5 text-primary" />
+              Upload a CV to apply
+            </DialogTitle>
+            <DialogDescription>
+              {resumeRequiredJob
+                ? `A saved CV is not available for your account. Upload one to continue applying for ${resumeRequiredJob.title}.`
+                : 'A saved CV is not available for your account. Upload a new CV before applying.'}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-2">
+            <label htmlFor="apply-resume-upload" className="text-sm font-medium">
+              Resume file (PDF, DOC, or DOCX; up to 10 MB)
+            </label>
+            <Input
+              id="apply-resume-upload"
+              type="file"
+              accept=".pdf,.doc,.docx"
+              disabled={isUploadingResume || applyingJobId !== null}
+              onChange={(event) => {
+                const file = event.target.files?.[0] ?? null;
+                if (!file) return;
+                const validationError = getResumeFileError(file);
+                setResumeFileError(validationError || '');
+                setResumeFile(validationError ? null : file);
+                if (validationError) event.target.value = '';
+              }}
+            />
+            {resumeFile && <p className="text-xs text-muted-foreground">{resumeFile.name}</p>}
+            {resumeFileError && <p className="text-sm text-destructive">{resumeFileError}</p>}
+          </div>
+          <DialogFooter>
+            <Button
+              variant="ghost"
+              disabled={isUploadingResume || applyingJobId !== null}
+              onClick={() => setResumeRequiredJob(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              disabled={!resumeFile || isUploadingResume || applyingJobId !== null}
+              onClick={handleResumeUploadAndApply}
+            >
+              {isUploadingResume || applyingJobId !== null ? 'Uploading and applying…' : 'Upload CV & Apply'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={upgradeOpen} onOpenChange={setUpgradeOpen}>
         <DialogContent className="sm:max-w-md bg-card border border-border text-card-foreground">
           <DialogHeader>

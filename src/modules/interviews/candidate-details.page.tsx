@@ -271,23 +271,24 @@ export function CandidateDetailsPage() {
 
                 <div className="pt-6 space-y-4">
                   <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Submitted Resume</h3>
-                  {resumes.length > 0 ? (
+                  {resumes.find((resume: any) => resume.available !== false) ? (
                     <Button 
                       variant="outline" 
                       className="w-full font-bold justify-start"
                       onClick={() => {
-                        const path = resumes[0].filePath;
-                        if (path.startsWith('http')) {
-                          window.open(path, '_blank');
+                          const resume = resumes.find((item: any) => item.available !== false);
+                          const path = resume.downloadUrl || resume.filePath;
+                          if (resume.downloadUrl || path.startsWith('http')) {
+                            window.open(path, '_blank', 'noopener,noreferrer');
                         } else {
-                          window.open(`${BACKEND_URL}/uploads/${path.replace(/\\/g, '/').split('/').pop()}`, '_blank');
+                            window.open(`${BACKEND_URL}/uploads/${path.replace(/\\/g, '/').split('/').pop()}`, '_blank', 'noopener,noreferrer');
                         }
                       }}
                     >
-                      <FileText className="w-4 h-4 mr-2 text-primary" /> Download {resumes[0].fileName}
+                        <FileText className="w-4 h-4 mr-2 text-primary" /> Download {resumes.find((item: any) => item.available !== false).fileName}
                     </Button>
                   ) : (
-                    <p className="text-xs text-muted-foreground">No resume uploaded.</p>
+                      <p className="text-xs text-muted-foreground">No available resume file.</p>
                   )}
                 </div>
               </CardContent>

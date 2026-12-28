@@ -45,6 +45,7 @@ export function CandidateProfileCard({
   }
 
   if (!profile) return null;
+  const availableResume = profile.resumes?.find((resume: any) => resume.available !== false);
 
   return (
     <Card className="overflow-hidden shadow-xl border-t-4 border-t-primary">
@@ -91,11 +92,11 @@ export function CandidateProfileCard({
                 <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
                   <FileText className="w-3.5 h-3.5" /> Stored CV / Resume
                 </h4>
-                {profile?.resumes && profile.resumes.length > 0 ? (
+                {availableResume ? (
                   <div className="space-y-2">
                     <div className="flex items-center justify-between bg-emerald-500/5 px-3 py-2 rounded-lg border border-emerald-500/20">
                       <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold truncate max-w-[150px]">
-                        {profile.resumes[0].fileName}
+                        {availableResume.fileName}
                       </span>
                       <Badge className="bg-emerald-500/10 text-emerald-500 border-emerald-500/20 text-[10px]">Active</Badge>
                     </div>
@@ -105,11 +106,11 @@ export function CandidateProfileCard({
                         size="sm" 
                         className="w-full font-bold text-xs gap-1.5"
                         onClick={() => {
-                          const resume = profile.resumes[0];
-                          if (resume.filePath.startsWith('http')) {
-                            window.open(resume.filePath, '_blank');
+                          const resume = availableResume;
+                          if (resume.downloadUrl || resume.filePath.startsWith('http')) {
+                            window.open(resume.downloadUrl || resume.filePath, '_blank', 'noopener,noreferrer');
                           } else {
-                            window.open(`${BACKEND_URL}/uploads/${resume.filePath.replace(/\\/g, '/').split('/').pop()}`, '_blank');
+                            window.open(`${BACKEND_URL}/uploads/${resume.filePath.replace(/\\/g, '/').split('/').pop()}`, '_blank', 'noopener,noreferrer');
                           }
                         }}
                       >
@@ -145,7 +146,9 @@ export function CandidateProfileCard({
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    <p className="text-xs text-muted-foreground">No stored CV found.</p>
+                    <p className="text-xs text-muted-foreground">
+                      No available CV was found. Upload a PDF, DOC, or DOCX file (up to 10 MB) before applying.
+                    </p>
                     <input 
                       type="file" 
                       accept=".pdf,.doc,.docx" 
