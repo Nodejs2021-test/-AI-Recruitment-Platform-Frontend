@@ -44,6 +44,15 @@ import {
   Download, FileText, Video, PartyPopper, FileSearch
 } from 'lucide-react';
 import { DashboardLayout, type NavItem } from '@/components/layout/DashboardLayout.js';
+import {
+  getBrowserTimeZone,
+  getLocalDateInputValue,
+  INTERVIEW_TIME_SLOTS,
+  formatInterviewStart,
+  formatInterviewSlotLabel,
+  formatTimeZone,
+  isFutureInterviewSlot,
+} from '@/modules/interviews/interview-time.js';
 
 interface Application {
   id: number;
@@ -134,7 +143,9 @@ export function CandidateDashboardPage() {
     setAppSlotsLists(prev => {
       const currentList = prev[appId] || [{ date: '', timeSlot: '10:00 - 11:00' }];
       const copy = [...currentList];
-      copy[index] = { ...copy[index], [field]: value };
+      copy[index] = field === 'date'
+        ? { ...copy[index], date: value, timeSlot: '' }
+        : { ...copy[index], timeSlot: value };
       return { ...prev, [appId]: copy };
     });
   };
@@ -142,34 +153,21 @@ export function CandidateDashboardPage() {
 
   const handleAppSaveAvailability = (appId: number) => {
     const currentList = appSlotsLists[appId] || [{ date: '', timeSlot: '10:00 - 11:00' }];
-    const validSlots = currentList.filter(s => s.date !== '');
+    const validSlots = currentList.filter(s => s.date !== '' && s.timeSlot !== '');
     if (validSlots.length === 0) {
-      toast.error('Please select a date.');
+      toast.error('Choose at least one future date and time.');
       return;
     }
 
-    const selectedSlot = validSlots[0];
-    const selectedDate = new Date(selectedSlot.date);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    selectedDate.setHours(0, 0, 0, 0);
-
-    const now = new Date();
-    const minDate = new Date(today);
-    if (now.getHours() >= 17) {
-      minDate.setDate(today.getDate() + 1);
-    }
-
-    if (selectedDate < minDate) {
-      toast.error(
-        now.getHours() >= 17
-          ? 'It is after 5:00 PM today. Please select tomorrow or a future date.'
-          : 'Please select today or a future date.'
-      );
+    if (validSlots.some((slot) => !isFutureInterviewSlot(slot.date, slot.timeSlot))) {
+      toast.error('Past times are not available. Choose a future time for each date.');
       return;
     }
 
-    submitSlotsMutation.mutate(validSlots);
+    submitSlotsMutation.mutate(validSlots.map((slot) => ({
+      ...slot,
+      timeZone: getBrowserTimeZone(),
+    })));
   };
 
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
@@ -327,7 +325,16 @@ export function CandidateDashboardPage() {
     }
   });
 
-  const { data: rawApplications = [], isLoading: appsLoading } = useGetCandidateApplicationsQuery();
+  const { data: rawApplications = [], isLoading: appsLoading, refetch: refetchApplications } = useGetCandidateApplicationsQuery();
+  const hasPendingResumeAnalysis = rawApplications.some((app: any) => app.status === 'APPLIED');
+
+  useEffect(() => {
+    if (!hasPendingResumeAnalysis) return;
+    const intervalId = window.setInterval(() => {
+      void refetchApplications();
+    }, 2500);
+    return () => window.clearInterval(intervalId);
+  }, [hasPendingResumeAnalysis, refetchApplications]);
 
   const applications = (rawApplications || []).map((app: any) => {
     const updatedApp = { ...app };
@@ -362,6 +369,7 @@ export function CandidateDashboardPage() {
   const getInterviewPassed = (app: Application) => {
     const interview = app.interviews?.[0];
     if (interview) {
+      if (interview.endAt) return new Date() > new Date(interview.endAt);
       try {
         const parts = interview.timeSlot.split(' - ');
         const endTimeStr = parts[1] || parts[0] || '23:59';
@@ -377,26 +385,16 @@ export function CandidateDashboardPage() {
   };
 
   const getMinDateString = () => {
-    const now = new Date();
-    const currentHour = now.getHours();
-    if (currentHour >= 17) {
-      const tomorrow = new Date(now);
-      tomorrow.setDate(now.getDate() + 1);
-      const y = tomorrow.getFullYear();
-      const m = String(tomorrow.getMonth() + 1).padStart(2, '0');
-      const d = String(tomorrow.getDate()).padStart(2, '0');
-      return `${y}-${m}-${d}`;
-    } else {
-      const y = now.getFullYear();
-      const m = String(now.getMonth() + 1).padStart(2, '0');
-      const d = String(now.getDate()).padStart(2, '0');
-      return `${y}-${m}-${d}`;
-    }
+    return getLocalDateInputValue();
   };
 
   const isInterviewWindowActive = (app: Application) => {
     const interview = app.interviews?.[0];
     if (!interview) return false;
+    if (interview.startAt && interview.endAt) {
+      const now = Date.now();
+      return now >= new Date(interview.startAt).getTime() && now <= new Date(interview.endAt).getTime();
+    }
     try {
       const parts = interview.timeSlot.split(' - ');
       const startTimeStr = parts[0] || '00:00';
@@ -422,6 +420,7 @@ export function CandidateDashboardPage() {
   const isInterviewInFuture = (app: Application) => {
     const interview = app.interviews?.[0];
     if (!interview) return false;
+    if (interview.startAt) return Date.now() < new Date(interview.startAt).getTime();
     try {
       const parts = interview.timeSlot.split(' - ');
       const startTimeStr = parts[0] || '00:00';
@@ -496,7 +495,7 @@ export function CandidateDashboardPage() {
   };
 
   const submitSlotsMutation = {
-    mutate: async (slots: { date: string; timeSlot: string }[]) => {
+    mutate: async (slots: { date: string; timeSlot: string; timeZone: string }[]) => {
       try {
         await submitSlotsTrigger(slots).unwrap();
         toast.success('Your availability has been submitted. HR will review and confirm your interview slot.');
@@ -717,6 +716,10 @@ export function CandidateDashboardPage() {
       }}
       title={candHeader.title}
       subtitle={candHeader.subtitle}
+      breadcrumbs={[
+        { label: 'Candidate workspace', href: '/candidate-dashboard' },
+        { label: activeTab === 'scheduler' ? 'Interview availability' : activeTab === 'resume-optimization' ? 'Resume optimizer' : 'Applications', current: true },
+      ]}
       footerItems={[
         { key: 'jobs', label: 'Browse Jobs', icon: <Briefcase className="w-4 h-4" />, onClick: () => navigate('/') },
       ]}
@@ -809,9 +812,16 @@ export function CandidateDashboardPage() {
                               {renderTimelineStep(
                                 'AI Resume Parsing & Skill Rating',
                                 <div className="mt-3">
-                                  <p className="text-sm text-muted-foreground mb-3">
-                                    Our AI has analyzed your CV. Please self-rate your extracted skills to calibrate your adaptive assessment test.
-                                  </p>
+                                  {app.status === 'APPLIED' ? (
+                                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                                      <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                                      <span>Application received. We’re analyzing your CV and extracting skills.</span>
+                                    </div>
+                                  ) : (
+                                    <p className="text-sm text-muted-foreground mb-3">
+                                      Our AI has analyzed your CV. Please self-rate your extracted skills to calibrate your adaptive assessment test.
+                                    </p>
+                                  )}
                                   {getStepIndex(app.status) === 1 && (
                                     <Button size="sm" onClick={() => handleOpenRatings(app)} className="font-bold w-full sm:w-auto h-auto py-2 whitespace-normal text-xs">
                                       Rate Skills to Continue
@@ -896,9 +906,10 @@ export function CandidateDashboardPage() {
                                 <div className="mt-3">
                                   {app.status === 'SHORTLISTED' && (
                                     <div className="bg-green-500/5 border border-green-500/10 p-4 rounded-xl space-y-4">
-                                      <p className="text-sm font-semibold text-green-500">
+                                      <p className="text-sm font-medium text-green-700 dark:text-green-400">
                                         Congratulations! You are shortlisted. Please provide your availability for this interview below:
                                       </p>
+                                      <p className="text-xs text-muted-foreground">Times use your browser timezone: {getBrowserTimeZone()}.</p>
                                       <div className="space-y-3">
                                         {getAppSlotsList(app.id).map((slot, index) => (
                                           <div key={index} className="flex flex-col sm:flex-row gap-3 items-end sm:items-center">
@@ -922,13 +933,15 @@ export function CandidateDashboardPage() {
                                                   <SelectValue placeholder="Select a slot" />
                                                 </SelectTrigger>
                                                 <SelectContent>
-                                                  <SelectItem value="09:00 - 10:00">09:00 AM - 10:00 AM</SelectItem>
-                                                  <SelectItem value="10:00 - 11:00">10:00 AM - 11:00 AM</SelectItem>
-                                                  <SelectItem value="11:00 - 12:00">11:00 AM - 12:00 PM</SelectItem>
-                                                  <SelectItem value="13:00 - 14:00">01:00 PM - 02:00 PM</SelectItem>
-                                                  <SelectItem value="14:00 - 15:00">02:00 PM - 03:00 PM</SelectItem>
-                                                  <SelectItem value="15:00 - 16:00">03:00 PM - 04:00 PM</SelectItem>
-                                                  <SelectItem value="16:00 - 17:00">04:00 PM - 05:00 PM</SelectItem>
+                                                  {INTERVIEW_TIME_SLOTS.map((timeSlot) => (
+                                                    <SelectItem
+                                                      key={timeSlot}
+                                                      value={timeSlot}
+                                                      disabled={Boolean(slot.date) && !isFutureInterviewSlot(slot.date, timeSlot)}
+                                                    >
+                                                      {formatInterviewSlotLabel(timeSlot)}
+                                                    </SelectItem>
+                                                  ))}
                                                 </SelectContent>
                                               </Select>
                                             </div>
@@ -978,7 +991,7 @@ export function CandidateDashboardPage() {
                                          <p className="text-sm font-bold text-green-700">
                                            {isInterviewWindowActive(app) 
                                              ? 'Your interview is active now! Launch the video interview below.'
-                                             : `Your interview is scheduled for ${app.interviews?.[0]?.date ? new Date(app.interviews[0].date).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) : 'specified date'} at ${app.interviews?.[0]?.timeSlot || 'specified time'}.`
+                                               : `Your interview is scheduled for ${formatInterviewStart(app.interviews?.[0]?.startAt, app.interviews?.[0]?.date, app.interviews?.[0]?.timeSlot)} (${formatTimeZone(app.interviews?.[0]?.timeZone, app.interviews?.[0]?.startAt)}).`
                                            }
                                          </p>
                                        </div>
@@ -1199,14 +1212,14 @@ export function CandidateDashboardPage() {
                         })()
                       ) : (
                         (() => {
-                          const availableSlots = bookedSlots.filter((s: any) => s.status === 'AVAILABLE');
+                          const availabilitySlots = bookedSlots;
                           return (
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                               <Card>
                                 <CardContent className="p-6 md:p-8">
                                   <h2 className="text-2xl font-bold mb-2">Provide Availability</h2>
                                   <p className="text-muted-foreground mb-8">
-                                    Select the dates and times you are free for the <span className="font-semibold text-foreground">{activeApp.job?.title}</span> interview. HR will pick the best slot and send confirmation.
+                                    Select future dates and times for the <span className="font-semibold text-foreground">{activeApp.job?.title}</span> interview. Times use {getBrowserTimeZone()}.
                                   </p>
 
                                   <div className="space-y-4 mb-8">
@@ -1231,13 +1244,15 @@ export function CandidateDashboardPage() {
                                               <SelectValue placeholder="Select a slot" />
                                             </SelectTrigger>
                                             <SelectContent>
-                                              <SelectItem value="09:00 - 10:00">09:00 AM - 10:00 AM</SelectItem>
-                                              <SelectItem value="10:00 - 11:00">10:00 AM - 11:00 AM</SelectItem>
-                                              <SelectItem value="11:00 - 12:00">11:00 AM - 12:00 PM</SelectItem>
-                                              <SelectItem value="13:00 - 14:00">01:00 PM - 02:00 PM</SelectItem>
-                                              <SelectItem value="14:00 - 15:00">02:00 PM - 03:00 PM</SelectItem>
-                                              <SelectItem value="15:00 - 16:00">03:00 PM - 04:00 PM</SelectItem>
-                                              <SelectItem value="16:00 - 17:00">04:00 PM - 05:00 PM</SelectItem>
+                                              {INTERVIEW_TIME_SLOTS.map((timeSlot) => (
+                                                <SelectItem
+                                                  key={timeSlot}
+                                                  value={timeSlot}
+                                                  disabled={Boolean(slot.date) && !isFutureInterviewSlot(slot.date, timeSlot)}
+                                                >
+                                                  {formatInterviewSlotLabel(timeSlot)}
+                                                </SelectItem>
+                                              ))}
                                             </SelectContent>
                                           </Select>
                                         </div>
@@ -1261,7 +1276,7 @@ export function CandidateDashboardPage() {
 
                               <div>
                                 <h2 className="text-2xl font-bold mb-6">Submitted Slots</h2>
-                                {availableSlots.length === 0 ? (
+                                {availabilitySlots.length === 0 ? (
                                   <Alert>
                                     <AlertCircle className="w-4 h-4" />
                                     <AlertTitle>No slots submitted yet</AlertTitle>
@@ -1276,7 +1291,7 @@ export function CandidateDashboardPage() {
                                       </AlertDescription>
                                     </Alert>
                                     <div className="space-y-3">
-                                      {availableSlots.map((slot: any) => (
+                                      {availabilitySlots.map((slot: any) => (
                                         <Card key={slot.id} className="overflow-hidden border-l-4 border-l-blue-400">
                                           <CardContent className="p-4 flex justify-between items-center">
                                             <div>
@@ -1285,11 +1300,15 @@ export function CandidateDashboardPage() {
                                               </p>
                                               <div className="flex items-center gap-2 mt-1 text-sm text-muted-foreground">
                                                 <CalendarIcon className="w-3.5 h-3.5" />
-                                                <span>{slot.timeSlot}</span>
+                                                <span>{slot.timeSlot} · {formatTimeZone(slot.timeZone)}</span>
                                               </div>
                                             </div>
-                                            <Badge variant="outline" className="bg-blue-500/10 text-blue-500 border-blue-500/20 font-bold">
-                                              Pending
+                                            <Badge variant="outline" className={slot.status === 'BOOKED'
+                                              ? 'bg-green-500/10 text-green-700 border-green-500/20'
+                                              : slot.status === 'PENDING_APPROVAL'
+                                                ? 'bg-amber-500/10 text-amber-700 border-amber-500/20'
+                                                : 'bg-blue-500/10 text-blue-700 border-blue-500/20'}>
+                                              {slot.status === 'PENDING_APPROVAL' ? 'Awaiting interviewer' : slot.status === 'ALTERNATIVE_TIME_REQUIRED' ? 'Alternative time required' : slot.status === 'BOOKED' ? 'Booked' : 'Available'}
                                             </Badge>
                                           </CardContent>
                                         </Card>

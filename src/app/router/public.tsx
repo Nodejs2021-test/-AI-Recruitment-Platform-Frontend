@@ -1,13 +1,24 @@
+import { lazy, Suspense, type ReactNode } from 'react';
 import { Route, Navigate } from 'react-router-dom';
-import { JobPortalPage } from '@/modules/jobs/index.js';
-import { LoginPage, RegisterPage, ForgotPasswordPage, ResetPasswordPage } from '@/modules/auth/index.js';
+
+const JobPortalPage = lazy(() => import('@/modules/jobs/index.js').then((module) => ({ default: module.JobPortalPage })));
+const LoginPage = lazy(() => import('@/modules/auth/index.js').then((module) => ({ default: module.LoginPage })));
+const RegisterPage = lazy(() => import('@/modules/auth/index.js').then((module) => ({ default: module.RegisterPage })));
+const ForgotPasswordPage = lazy(() => import('@/modules/auth/index.js').then((module) => ({ default: module.ForgotPasswordPage })));
+const ResetPasswordPage = lazy(() => import('@/modules/auth/index.js').then((module) => ({ default: module.ResetPasswordPage })));
+
+const withSuspense = (element: ReactNode) => (
+  <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-muted-foreground">Loading page...</div>}>
+    {element}
+  </Suspense>
+);
 
 export const publicRoutes = [
-  <Route key="job-portal" path="/" element={<JobPortalPage />} />,
-  <Route key="login" path="/login" element={<LoginPage />} />,
-  <Route key="register" path="/register" element={<RegisterPage />} />,
-  <Route key="forgot-password" path="/forgot-password" element={<ForgotPasswordPage />} />,
-  <Route key="reset-password" path="/reset-password" element={<ResetPasswordPage />} />,
+  <Route key="job-portal" path="/" element={withSuspense(<JobPortalPage />)} />,
+  <Route key="login" path="/login" element={withSuspense(<LoginPage />)} />,
+  <Route key="register" path="/register" element={withSuspense(<RegisterPage />)} />,
+  <Route key="forgot-password" path="/forgot-password" element={withSuspense(<ForgotPasswordPage />)} />,
+  <Route key="reset-password" path="/reset-password" element={withSuspense(<ResetPasswordPage />)} />,
   // Redirect old combined path
   <Route key="login-register-redirect" path="/login-register" element={<Navigate to="/login" replace />} />,
 ];

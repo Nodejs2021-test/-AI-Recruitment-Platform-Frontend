@@ -12,20 +12,12 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, marketingTitle
   return (
     <div className="min-h-screen flex bg-background">
       {/* Left Side: Auth Form */}
-      <div className="w-full md:w-5/12 lg:w-[440px] flex flex-col justify-center px-6 sm:px-10 py-10 bg-card border-b md:border-b-0 md:border-r z-10 relative shrink-0">
+      <div className="w-full md:w-5/12 lg:w-[480px] flex flex-col justify-center px-6 sm:px-10 lg:px-12 py-10 bg-card border-b md:border-b-0 md:border-r z-10 relative shrink-0">
         {children}
       </div>
 
       {/* Right Side: Enterprise Panel */}
       <div className="hidden md:flex flex-1 flex-col justify-between p-12 lg:p-16 relative overflow-hidden bg-slate-950 text-slate-100">
-        <div
-          className="absolute inset-0 opacity-[0.06]"
-          style={{
-            backgroundImage:
-              'linear-gradient(to right, #94a3b8 1px, transparent 1px), linear-gradient(to bottom, #94a3b8 1px, transparent 1px)',
-            backgroundSize: '40px 40px',
-          }}
-        />
 
         <div className="relative z-10">
           <BrandLogo inverted />

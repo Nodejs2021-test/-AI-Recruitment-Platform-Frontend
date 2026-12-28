@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button/index.js';
 import { Progress } from '@/components/ui/Loader/index.js';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/Alert/index.js';
 import { ArrowLeft, Sun, Moon, LogOut, Sparkles, AlertTriangle } from 'lucide-react';
+import { Breadcrumb } from '@/components/layout/Breadcrumb.js';
 
 export function CandidateTestReportPage() {
   const { applicationId } = useParams<{ applicationId: string }>();
@@ -57,7 +58,7 @@ export function CandidateTestReportPage() {
             </Button>
             <div className="h-4 w-px bg-border hidden sm:block" />
             <div className="hidden sm:flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-zinc-800 to-black flex items-center justify-center shadow-md">
+              <div className="w-7 h-7 rounded-md bg-slate-900 flex items-center justify-center">
                 <Sparkles className="text-white w-3.5 h-3.5" />
               </div>
               <span className="font-bold text-sm tracking-tight">
@@ -88,6 +89,11 @@ export function CandidateTestReportPage() {
 
       {/* Report Content */}
       <main className="container mx-auto px-4 py-8 max-w-4xl">
+        <Breadcrumb items={[
+          { label: 'Candidate dashboard', href: '/candidate-dashboard' },
+          { label: 'Assessment history', href: '/candidate/tests' },
+          { label: 'Test report', current: true },
+        ]} />
         <TestReportDetails report={report} />
       </main>
     </div>

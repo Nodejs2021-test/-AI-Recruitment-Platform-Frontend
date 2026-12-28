@@ -5,6 +5,7 @@ import { Label } from '@/components/ui/Label/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/Select/index.js';
 import { Badge } from '@/components/ui/Badge/index.js';
 import { CalendarDays, Mail, Info } from 'lucide-react';
+import { formatInterviewStart, formatTimeZone } from './interview-time.js';
 
 interface InterviewReminderModalProps {
   isDetailsModalOpen: boolean;
@@ -46,13 +47,24 @@ export function InterviewReminderModal({
                 </div>
                 <Badge className={`
                   font-bold
-                  ${selectedInterview.status === 'COMPLETED' ? 'bg-green-500/10 text-green-500 border-green-500/20' : 
+                  ${['COMPLETED', 'CONFIRMED', 'RESCHEDULED'].includes(selectedInterview.status) ? 'bg-green-500/10 text-green-500 border-green-500/20' : 
                     selectedInterview.status === 'IN_PROGRESS' ? 'bg-cyan-500/10 text-cyan-500 border-cyan-500/20 animate-pulse' : 
+                  selectedInterview.status === 'PENDING_APPROVAL' ? 'bg-amber-500/10 text-amber-700 border-amber-500/20' :
+                  ['UNAVAILABLE', 'ALTERNATIVE_TIME_SUGGESTED'].includes(selectedInterview.status) ? 'bg-orange-500/10 text-orange-700 border-orange-500/20' :
+                  selectedInterview.status === 'ACCEPTED' ? 'bg-blue-500/10 text-blue-700 border-blue-500/20' :
+                  selectedInterview.status === 'REJECTED' ? 'bg-red-500/10 text-red-500 border-red-500/20' :
                     selectedInterview.status === 'NOT_ATTENDED' ? 'bg-amber-500/10 text-amber-500 border-amber-500/20' : 
                     selectedInterview.status === 'CANCELLED' ? 'bg-red-500/10 text-red-500 border-red-500/20' :
                     'bg-zinc-500/10 text-zinc-500 border-zinc-500/20'}
                 `} variant="outline">
                   {selectedInterview.status === 'SCHEDULED' ? 'Scheduled' :
+                   selectedInterview.status === 'PENDING_APPROVAL' ? 'Pending Approval' :
+                   selectedInterview.status === 'ACCEPTED' ? 'Accepted - Awaiting Recruiter Confirmation' :
+                   selectedInterview.status === 'UNAVAILABLE' ? 'Alternative Time Required' :
+                   selectedInterview.status === 'ALTERNATIVE_TIME_SUGGESTED' ? 'Alternative Time Suggested' :
+                   selectedInterview.status === 'REJECTED' ? 'Rejected' :
+                   selectedInterview.status === 'CONFIRMED' ? 'Confirmed' :
+                   selectedInterview.status === 'RESCHEDULED' ? 'Rescheduled' :
                    selectedInterview.status === 'IN_PROGRESS' ? 'In Progress' :
                    selectedInterview.status === 'COMPLETED' ? 'Completed' :
                    selectedInterview.status === 'NOT_ATTENDED' ? 'Not Attended' :
@@ -60,8 +72,7 @@ export function InterviewReminderModal({
                 </Badge>
               </div>
               <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t text-muted-foreground">
-                <div><span className="font-bold text-foreground">Date:</span> {new Date(selectedInterview.date).toLocaleDateString()}</div>
-                <div><span className="font-bold text-foreground">Time Slot:</span> {selectedInterview.timeSlot}</div>
+                <div className="col-span-2"><span className="font-bold text-foreground">Scheduled:</span> {formatInterviewStart(selectedInterview.startAt, selectedInterview.date, selectedInterview.timeSlot)} ({formatTimeZone(selectedInterview.timeZone, selectedInterview.startAt)})</div>
                 <div><span className="font-bold text-foreground">Interviewer:</span> {selectedInterview.interviewerName || 'Assigned HR'}</div>
                 <div><span className="font-bold text-foreground">Round:</span> {selectedInterview.interviewRound || 'Technical Interview'}</div>
               </div>
@@ -72,24 +83,6 @@ export function InterviewReminderModal({
               <h4 className="font-bold text-sm flex items-center gap-2">
                 <Mail className="w-4 h-4 text-primary" /> Send Automated Reminder
               </h4>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <Label className="text-xs">Interview Date</Label>
-                  <Input 
-                    type="date" 
-                    value={reminderForm.date} 
-                    onChange={(e) => setReminderForm({ ...reminderForm, date: e.target.value })} 
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Time Slot</Label>
-                  <Input 
-                    value={reminderForm.timeSlot} 
-                    onChange={(e) => setReminderForm({ ...reminderForm, timeSlot: e.target.value })} 
-                  />
-                </div>
-              </div>
-
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <Label className="text-xs">Interview Round</Label>

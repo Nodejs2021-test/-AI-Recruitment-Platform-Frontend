@@ -5,6 +5,7 @@ import { useAuth } from '@/app/providers/AuthProvider.js';
 import { Button } from '@/components/ui/Button/index.js';
 import { Avatar, AvatarFallback } from '@/components/ui/Avatar/index.js';
 import { BrandLogo } from './BrandLogo.js';
+import { Breadcrumb, type BreadcrumbItem } from './Breadcrumb.js';
 
 export interface NavItem {
   key: string;
@@ -23,6 +24,7 @@ interface DashboardLayoutProps {
   subtitle?: string;
   headerActions?: React.ReactNode;
   footerItems?: NavItem[];
+  breadcrumbs?: BreadcrumbItem[];
 }
 
 export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
@@ -34,6 +36,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   subtitle,
   headerActions,
   footerItems = [],
+  breadcrumbs = [],
 }) => {
   const { user, logout, themeMode, toggleTheme } = useAuth();
   const navigate = useNavigate();
@@ -63,7 +66,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
   const renderSidebarContent = (isMobile = false) => (
     <div className="flex flex-col h-full bg-card">
-      <div className="h-14 px-4 flex items-center justify-between border-b shrink-0">
+      <div className="h-16 px-4 flex items-center justify-between border-b shrink-0">
         <BrandLogo compact={!isMobile && collapsed} onClick={() => navigate('/')} />
         {isMobile ? (
           <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setMobileOpen(false)}>
@@ -82,7 +85,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         )}
       </div>
 
-      <nav className="flex-1 overflow-y-auto py-3 px-2.5 space-y-0.5">
+      <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-1">
         {navItems.map((item) => {
           const isActive = activeKey === item.key;
           return (
@@ -91,7 +94,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               type="button"
               onClick={() => handleNavClick(item)}
               title={!isMobile && collapsed ? item.label : undefined}
-              className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-sm font-medium transition-colors cursor-pointer ${
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors cursor-pointer ${
                 isActive
                   ? 'bg-primary/10 text-primary'
                   : 'text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -195,7 +198,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 h-14 bg-card/95 backdrop-blur border-b px-4 sm:px-6 flex items-center justify-between gap-3">
+        <header className="sticky top-0 z-30 min-h-16 bg-card/95 backdrop-blur border-b px-4 sm:px-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <Button
               variant="ghost"
@@ -219,8 +222,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           </div>
         </header>
 
-        <main className="flex-1 min-w-0 p-4 sm:p-6">
+        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">
           <div className="max-w-[1400px] mx-auto w-full">
+            {breadcrumbs.length > 0 && <Breadcrumb items={breadcrumbs} />}
             {children ?? <Outlet />}
           </div>
         </main>

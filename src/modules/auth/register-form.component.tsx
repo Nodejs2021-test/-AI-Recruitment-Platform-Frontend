@@ -146,7 +146,7 @@ export function RegisterForm() {
                   : 'border-zinc-200 bg-white hover:border-zinc-300'
               }`}
             >
-              <div className="absolute -top-2.5 -right-2 bg-yellow-500 text-white text-[9px] font-black uppercase px-2 py-0.5 rounded-full tracking-wider flex items-center gap-0.5">
+              <div className="absolute -top-2.5 -right-2 bg-amber-600 text-white text-[9px] font-semibold uppercase px-2 py-0.5 rounded-full tracking-wider flex items-center gap-0.5">
                 <Sparkles className="w-2.5 h-2.5" /> Popular
               </div>
               <div>

@@ -21,6 +21,8 @@ import { Badge } from '@/components/ui/Badge/index.js';
 import { Alert, AlertDescription } from '@/components/ui/Alert/index.js';
 import { Progress } from '@/components/ui/Loader/index.js';
 import { Avatar, AvatarFallback } from '@/components/ui/Avatar/index.js';
+import { Breadcrumb } from '@/components/layout/Breadcrumb.js';
+import { formatInterviewStart, formatTimeZone } from './interview-time.js';
 import { 
   ArrowLeft, FileText, MessageSquare, Calendar as CalendarIcon, 
   Phone, Mail, Sparkles, AlertTriangle, History
@@ -36,6 +38,7 @@ export function CandidateDetailsPage() {
 
   const [selectedSlotId, setSelectedSlotId] = useState<number | ''>('');
   const [interviewerName, setInterviewerName] = useState('');
+  const [interviewerEmail, setInterviewerEmail] = useState('');
   const [meetingLink, setMeetingLink] = useState('');
 
   const skillSearch = '';
@@ -99,10 +102,14 @@ export function CandidateDetailsPage() {
 
   const [bookInterviewTrigger, { isLoading: isBookingInterview }] = useBookInterviewMutation();
   const bookInterviewMutation = {
-    mutate: async (bookingData: { applicationId: number; slotId: number; interviewerName: string; meetingLink: string }) => {
+    mutate: async (bookingData: { applicationId: number; slotId: number; interviewerName: string; interviewerEmail: string; meetingLink: string }) => {
       try {
-        await bookInterviewTrigger(bookingData).unwrap();
-        toast.success('Interview scheduled successfully! Notification email sent.');
+        const result = await bookInterviewTrigger(bookingData).unwrap();
+        if (result.interview?.status === 'UNAVAILABLE') {
+          toast.warning('Interviewer is unavailable at that time. The request is available for an alternative time.');
+        } else {
+          toast.success('Interview request sent to the interviewer for approval.');
+        }
         setSelectedSlotId('');
       } catch (err: any) {
         toast.error(err.data?.error || 'Failed to schedule interview');
@@ -132,10 +139,15 @@ export function CandidateDetailsPage() {
       toast.error('Please enter interviewer name');
       return;
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(interviewerEmail.trim())) {
+      toast.error('Enter the email address used by the interviewer to sign in.');
+      return;
+    }
     bookInterviewMutation.mutate({
       applicationId: app.id,
       slotId: Number(selectedSlotId),
       interviewerName: interviewerName.trim(),
+      interviewerEmail: interviewerEmail.trim().toLowerCase(),
       meetingLink: meetingLink.trim(),
     });
   };
@@ -205,6 +217,11 @@ export function CandidateDetailsPage() {
       </nav>
 
       <div className="container mx-auto px-4 py-8">
+        <Breadcrumb items={[
+          { label: 'Recruiting workspace', href: '/hr-dashboard' },
+          { label: 'Applicant pipeline', href: '/hr-dashboard' },
+          { label: user?.fullName || 'Applicant', current: true },
+        ]} />
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           
           <div className="lg:col-span-1 space-y-6">
@@ -212,11 +229,11 @@ export function CandidateDetailsPage() {
               <CardContent className="p-6">
                 <div className="text-center pb-6 border-b">
                   <Avatar className="w-24 h-24 mx-auto mb-4 border-2 border-primary/20 shadow-md">
-                    <AvatarFallback className="bg-primary/10 text-primary text-3xl font-black">
+                    <AvatarFallback className="bg-primary/10 text-primary text-2xl font-semibold">
                       {user?.fullName?.charAt(0)}
                     </AvatarFallback>
                   </Avatar>
-                  <h2 className="text-2xl font-black tracking-tight">{user?.fullName}</h2>
+                  <h2 className="text-2xl font-semibold tracking-tight">{user?.fullName}</h2>
                   <p className="text-sm font-medium text-muted-foreground mt-1">Applied for <span className="text-foreground font-bold">{job?.title}</span></p>
 
                   <div className="flex flex-col gap-2 mt-4 max-w-xs mx-auto text-left">
@@ -350,7 +367,7 @@ export function CandidateDetailsPage() {
                   <Card className="bg-primary/5 border-primary/20">
                     <CardContent className="p-6">
                       <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Assessment Score</span>
-                      <div className="text-4xl font-black text-primary mt-2">
+                      <div className="text-4xl font-semibold text-primary mt-2">
                         {score !== null ? `${score}%` : 'N/A'}
                       </div>
                     </CardContent>
@@ -358,7 +375,7 @@ export function CandidateDetailsPage() {
                   <Card className="bg-primary/5 border-primary/20">
                     <CardContent className="p-6">
                       <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">AI Recommendation</span>
-                      <div className="text-2xl font-black mt-2">
+                      <div className="text-2xl font-semibold mt-2">
                         {recommendation || 'PENDING'}
                       </div>
                     </CardContent>
@@ -499,7 +516,7 @@ export function CandidateDetailsPage() {
               <Card>
                 <CardContent className="p-6 space-y-6">
                   <h3 className="text-lg font-bold">Candidate Availability Slots</h3>
-                  <p className="text-sm text-muted-foreground">Select one of the availability slots submitted by the candidate to confirm the interview.</p>
+                  <p className="text-sm text-muted-foreground">Choose a future candidate-submitted slot and an existing HR account. The interviewer must approve before you can confirm.</p>
 
                   {slots.length === 0 ? (
                     <Alert>
@@ -514,12 +531,23 @@ export function CandidateDetailsPage() {
                           <SelectTrigger><SelectValue placeholder="Choose a slot" /></SelectTrigger>
                           <SelectContent>
                             {slots.map((s: any) => (
-                              <SelectItem key={s.id} value={s.id.toString()}>
-                                {new Date(s.date).toLocaleDateString()} — {s.timeSlot} ({s.status})
+                              <SelectItem key={s.id} value={s.id.toString()} disabled={s.status !== 'AVAILABLE'}>
+                                {formatInterviewStart(s.startAt, s.date, s.timeSlot)} · {formatTimeZone(s.timeZone, s.startAt)} ({s.status === 'PENDING_APPROVAL' ? 'Awaiting approval' : s.status})
                               </SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label>Interviewer account email</Label>
+                        <Input
+                          type="email"
+                          placeholder="interviewer@company.com"
+                          value={interviewerEmail}
+                          onChange={(e) => setInterviewerEmail(e.target.value)}
+                        />
+                        <p className="text-xs text-muted-foreground">Must match an active HR or Admin account so only that interviewer can respond.</p>
                       </div>
 
                       <div className="space-y-2">
@@ -541,10 +569,10 @@ export function CandidateDetailsPage() {
 
                       <Button 
                         onClick={handleBookSlot} 
-                        disabled={isBookingInterview || !selectedSlotId || !interviewerName.trim()}
+                        disabled={isBookingInterview || !selectedSlotId || !interviewerName.trim() || !interviewerEmail.trim()}
                         className="w-full font-bold"
                       >
-                        {isBookingInterview ? 'Confirming & Sending Link...' : 'Confirm & Schedule Interview'}
+                        {isBookingInterview ? 'Sending approval request...' : 'Request interviewer approval'}
                       </Button>
                     </div>
                   )}

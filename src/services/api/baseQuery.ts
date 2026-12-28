@@ -21,7 +21,7 @@ export const baseQueryWithReauth: BaseQueryFn<
 > = async (args, api, extraOptions) => {
   let result = await rawBaseQuery(args, api, extraOptions);
 
-  if (result.error && result.error.status === 401) {
+  if (result.error && (result.error.status === 401 || result.error.status === 403)) {
     const url = typeof args === 'string' ? args : args.url;
     if (!url.includes('/auth/refresh') && !url.includes('/auth/login') && !url.includes('/auth/register')) {
       const rToken = localStorage.getItem('refresh_token');

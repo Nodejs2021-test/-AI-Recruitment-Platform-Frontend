@@ -22,7 +22,7 @@ export const interviewsApi = apiSlice.injectEndpoints({
       query: (candidateId) => `/interviews/applicant/${candidateId}/slots`,
       providesTags: ['ApplicantSlots'],
     }),
-    submitSlots: builder.mutation<any, any[]>({
+    submitSlots: builder.mutation<any, { date: string; timeSlot: string; timeZone: string }[]>({
       query: (slots) => ({
         url: '/interviews/slots',
         method: 'POST',
@@ -30,7 +30,7 @@ export const interviewsApi = apiSlice.injectEndpoints({
       }),
       invalidatesTags: ['Slots'],
     }),
-    sendReminder: builder.mutation<any, { id: number; date: string; timeSlot: string; round: string; mode: string; link: string; instructions: string; message: string }>({
+    sendReminder: builder.mutation<any, { id: number; date?: string; timeSlot?: string; interviewRound: string; interviewMode: string; meetingLink?: string; venue?: string; additionalInstructions: string; customMessage: string }>({
       query: ({ id, ...body }) => ({
         url: `/interviews/${id}/reminder`,
         method: 'POST',
@@ -38,13 +38,33 @@ export const interviewsApi = apiSlice.injectEndpoints({
       }),
       invalidatesTags: ['ReminderLogs', 'Scheduled'],
     }),
-    bookInterview: builder.mutation<any, { applicationId: number; slotId: number; interviewerName: string; meetingLink: string }>({
+    bookInterview: builder.mutation<any, { applicationId: number; slotId: number; interviewerName: string; interviewerEmail: string; meetingLink: string }>({
       query: (data) => ({
         url: '/interviews/schedule',
         method: 'POST',
         body: data,
       }),
       invalidatesTags: ['ApplicantSlots', 'Scheduled', 'Metrics', 'ApplicantDetails', 'Slots'],
+    }),
+    respondToInterviewRequest: builder.mutation<any, { id: number; decision: 'ACCEPT' | 'REJECT'; notes?: string }>({
+      query: ({ id, ...body }) => ({ url: `/interviews/${id}/approval`, method: 'POST', body }),
+      invalidatesTags: ['Scheduled', 'Slots', 'ApplicantSlots', 'Metrics', 'ApplicantDetails'],
+    }),
+    suggestInterviewAlternative: builder.mutation<any, { id: number; date: string; timeSlot: string; timeZone: string; notes?: string }>({
+      query: ({ id, ...body }) => ({ url: `/interviews/${id}/alternative`, method: 'POST', body }),
+      invalidatesTags: ['Scheduled', 'ApplicantSlots'],
+    }),
+    acceptInterviewAlternative: builder.mutation<any, number>({
+      query: (id) => ({ url: `/interviews/${id}/accept-alternative`, method: 'POST' }),
+      invalidatesTags: ['Scheduled', 'Slots', 'ApplicantSlots', 'Metrics', 'ApplicantDetails'],
+    }),
+    confirmInterview: builder.mutation<any, number>({
+      query: (id) => ({ url: `/interviews/${id}/confirm`, method: 'POST' }),
+      invalidatesTags: ['Scheduled', 'Metrics', 'Applicants', 'ApplicantDetails'],
+    }),
+    cancelInterview: builder.mutation<any, number>({
+      query: (id) => ({ url: `/interviews/${id}/cancel`, method: 'POST' }),
+      invalidatesTags: ['Scheduled', 'Slots', 'ApplicantSlots', 'Metrics', 'ApplicantDetails'],
     }),
     getAuditLogs: builder.query<any[], void>({
       query: () => '/interviews/audit-logs',
@@ -63,5 +83,10 @@ export const {
   useSubmitSlotsMutation,
   useSendReminderMutation,
   useBookInterviewMutation,
+  useRespondToInterviewRequestMutation,
+  useSuggestInterviewAlternativeMutation,
+  useAcceptInterviewAlternativeMutation,
+  useConfirmInterviewMutation,
+  useCancelInterviewMutation,
   useGetAuditLogsQuery,
 } = interviewsApi;

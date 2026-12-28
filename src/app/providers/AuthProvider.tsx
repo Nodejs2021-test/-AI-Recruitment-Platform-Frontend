@@ -89,9 +89,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const storedUser = localStorage.getItem('user_data');
 
       if (token && storedUser) {
-        setAccessToken(token);
-        setUser(JSON.parse(storedUser));
-        axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+        try {
+          const parsedUser = JSON.parse(storedUser);
+          setAccessToken(token);
+          setUser(parsedUser);
+          axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+        } catch {
+          localStorage.removeItem('access_token');
+          localStorage.removeItem('refresh_token');
+          localStorage.removeItem('user_data');
+        }
       }
       setIsLoading(false);
     };

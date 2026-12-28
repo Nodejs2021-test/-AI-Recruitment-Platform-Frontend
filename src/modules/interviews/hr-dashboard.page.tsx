@@ -23,6 +23,8 @@ import {
 import { useGetAdminTestsQuery } from '@/modules/assessment/index.js';
 import { JobFormModal } from './job-form-modal.component.js';
 import { InterviewReminderModal } from './interview-reminder-modal.component.js';
+import { InterviewRequestActions } from './interview-request-actions.component.js';
+import { formatInterviewStart, formatTimeZone } from './interview-time.js';
 import { Button } from '@/components/ui/Button/index.js';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card/index.js';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Tabs/index.js';
@@ -86,7 +88,7 @@ const statusLabels: Record<string, string> = {
 };
 
 export function HRDashboardPage() {
-  const { themeMode } = useAuth();
+  const { themeMode, user } = useAuth();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('pipeline');
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -284,8 +286,6 @@ We look forward to speaking with you!`,
   const handleSendReminder = () => {
     if (!selectedInterview) return;
     const payload = {
-      date: reminderForm.date,
-      timeSlot: reminderForm.timeSlot,
       interviewRound: reminderForm.interviewRound,
       interviewMode: reminderForm.interviewMode,
       meetingLink: reminderForm.interviewMode === 'Online' ? reminderForm.location : undefined,
@@ -731,6 +731,10 @@ We look forward to speaking with you!`,
       onSelect={setActiveTab}
       title={currentHeader.title}
       subtitle={currentHeader.subtitle}
+      breadcrumbs={[
+        { label: 'Recruiting workspace', href: '/hr-dashboard' },
+        { label: currentHeader.title, current: true },
+      ]}
       footerItems={[
         { key: 'portal', label: 'Public Job Board', icon: <FileText className="w-4 h-4" />, onClick: () => navigate('/') },
       ]}
@@ -951,6 +955,18 @@ We look forward to speaking with you!`,
                                   statusColor = 'border-cyan-500/20 bg-cyan-500/5 hover:bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 animate-pulse';
                                 } else if (interview.status === 'COMPLETED') {
                                   statusColor = 'border-green-500/20 bg-green-500/5 hover:bg-green-500/10 text-green-600 dark:text-green-400';
+                                } else if (interview.status === 'PENDING_APPROVAL') {
+                                  statusColor = 'border-amber-500/20 bg-amber-500/5 hover:bg-amber-500/10 text-amber-700 dark:text-amber-400';
+                                } else if (interview.status === 'ACCEPTED') {
+                                  statusColor = 'border-blue-500/20 bg-blue-500/5 hover:bg-blue-500/10 text-blue-700 dark:text-blue-400';
+                                } else if (interview.status === 'ALTERNATIVE_TIME_SUGGESTED') {
+                                  statusColor = 'border-purple-500/20 bg-purple-500/5 hover:bg-purple-500/10 text-purple-700 dark:text-purple-400';
+                                } else if (interview.status === 'UNAVAILABLE') {
+                                  statusColor = 'border-orange-500/20 bg-orange-500/5 hover:bg-orange-500/10 text-orange-700 dark:text-orange-400';
+                                } else if (interview.status === 'REJECTED') {
+                                  statusColor = 'border-red-500/20 bg-red-500/5 hover:bg-red-500/10 text-red-600 dark:text-red-400';
+                                } else if (interview.status === 'CONFIRMED' || interview.status === 'RESCHEDULED') {
+                                  statusColor = 'border-green-500/20 bg-green-500/5 hover:bg-green-500/10 text-green-600 dark:text-green-400';
                                 } else if (interview.status === 'NOT_ATTENDED') {
                                   statusColor = 'border-amber-500/20 bg-amber-500/5 hover:bg-amber-500/10 text-amber-600 dark:text-amber-400';
                                 } else if (interview.status === 'CANCELLED') {
@@ -967,6 +983,9 @@ We look forward to speaking with you!`,
                                     className={`p-1 rounded border cursor-pointer transition-all duration-200 text-left text-[9px] font-bold leading-tight truncate ${statusColor}`}
                                   >
                                     {interview.application?.candidate?.user?.fullName || 'Candidate'}
+                                    <span className="ml-1 font-normal opacity-75">
+                                      · {interview.status.replace(/_/g, ' ')}
+                                    </span>
                                   </div>
                                 );
                               })}
@@ -1052,6 +1071,24 @@ We look forward to speaking with you!`,
                         if (interview.status === 'SCHEDULED') {
                           statusLabel = 'Scheduled';
                           statusColor = 'bg-blue-500/10 text-blue-500 border-blue-500/20 hover:bg-blue-500/20';
+                        } else if (interview.status === 'PENDING_APPROVAL') {
+                          statusLabel = 'Pending approval';
+                          statusColor = 'bg-amber-500/10 text-amber-700 border-amber-500/20';
+                        } else if (interview.status === 'ACCEPTED') {
+                          statusLabel = 'Accepted';
+                          statusColor = 'bg-blue-500/10 text-blue-700 border-blue-500/20';
+                        } else if (interview.status === 'CONFIRMED' || interview.status === 'RESCHEDULED') {
+                          statusLabel = interview.status === 'CONFIRMED' ? 'Confirmed' : 'Rescheduled';
+                          statusColor = 'bg-green-500/10 text-green-700 border-green-500/20';
+                        } else if (interview.status === 'UNAVAILABLE') {
+                          statusLabel = 'Alternative time required';
+                          statusColor = 'bg-orange-500/10 text-orange-700 border-orange-500/20';
+                        } else if (interview.status === 'ALTERNATIVE_TIME_SUGGESTED') {
+                          statusLabel = 'Alternative suggested';
+                          statusColor = 'bg-purple-500/10 text-purple-700 border-purple-500/20';
+                        } else if (interview.status === 'REJECTED') {
+                          statusLabel = 'Rejected';
+                          statusColor = 'bg-red-500/10 text-red-700 border-red-500/20';
                         } else if (interview.status === 'IN_PROGRESS') {
                           statusLabel = 'In Progress';
                           statusColor = 'bg-cyan-500/10 text-cyan-500 border-cyan-500/20 hover:bg-cyan-500/20 animate-pulse';
@@ -1093,12 +1130,21 @@ We look forward to speaking with you!`,
                               </div>
                               <div>
                                 <span className="font-bold text-foreground">Time:</span>{' '}
-                                {interview.timeSlot}
+                                {formatInterviewStart(interview.startAt, interview.date, interview.timeSlot)} ({formatTimeZone(interview.timeZone, interview.startAt)})
                               </div>
                               <div className="col-span-2">
                                 <span className="font-bold text-foreground">Interviewer:</span>{' '}
                                 {interview.interviewerName || 'Assigned HR'}
                               </div>
+                            </div>
+
+                            {interview.availabilityNote && (
+                              <p className="text-xs text-orange-700 dark:text-orange-300">
+                                {interview.availabilityNote}
+                              </p>
+                            )}
+                            <div onClick={(event) => event.stopPropagation()}>
+                              <InterviewRequestActions interview={interview} user={user} />
                             </div>
 
                             {/* Candidate Multi-Round History Checklist */}

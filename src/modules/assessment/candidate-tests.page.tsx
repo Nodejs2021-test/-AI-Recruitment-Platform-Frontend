@@ -6,6 +6,7 @@ import { Card, CardContent } from '@/components/ui/Card/index.js';
 import { Badge } from '@/components/ui/Badge/index.js';
 import { Progress } from '@/components/ui/Loader/index.js';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/Alert/index.js';
+import { Breadcrumb } from '@/components/layout/Breadcrumb.js';
 import { 
   Sparkles, ArrowLeft, Sun, Moon, LogOut, FileText, CheckCircle2, XCircle, 
   Clock, Calendar, ChevronRight, AlertCircle
@@ -29,7 +30,7 @@ export function CandidateTestsPage() {
             </Button>
             <div className="h-4 w-px bg-border hidden sm:block" />
             <div className="hidden sm:flex items-center gap-2 cursor-pointer" onClick={() => navigate('/')}>
-              <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-zinc-800 to-black flex items-center justify-center shadow-md">
+              <div className="w-7 h-7 rounded-md bg-slate-900 flex items-center justify-center">
                 <Sparkles className="text-white w-3.5 h-3.5" />
               </div>
               <span className="font-bold text-base tracking-tight">RecruitAI <span className="opacity-50">Test History</span></span>
@@ -55,15 +56,19 @@ export function CandidateTestsPage() {
         </div>
       </nav>
 
-      {/* Hero Banner */}
-      <div className="bg-gradient-to-b from-primary/5 to-background border-b py-12">
+      {/* Page header */}
+      <div className="border-b bg-card py-8">
         <div className="container mx-auto px-4 max-w-5xl">
+          <Breadcrumb items={[
+            { label: 'Candidate dashboard', href: '/candidate-dashboard' },
+            { label: 'Assessment history', current: true },
+          ]} />
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <div>
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-xs font-extrabold text-primary mb-3">
                 <FileText className="w-3.5 h-3.5" /> Application Test History
               </div>
-              <h1 className="text-3xl md:text-4xl font-black tracking-tight">
+              <h1 className="text-3xl md:text-4xl font-semibold tracking-tight">
                 My Assessment History
               </h1>
               <p className="text-muted-foreground text-sm mt-1">
@@ -99,7 +104,7 @@ export function CandidateTestsPage() {
                 <Card 
                   key={test.applicationId}
                   onClick={() => navigate(`/candidate/tests/${test.applicationId}`)}
-                  className={`overflow-hidden border-2 transition-all duration-300 hover:shadow-xl hover:-translate-y-1 cursor-pointer ${
+                  className={`overflow-hidden border transition-colors hover:border-primary/40 hover:shadow-sm cursor-pointer ${
                     isQualified ? 'border-green-500/30 hover:border-green-500/60' :
                     isFailed ? 'border-red-500/30 hover:border-red-500/60' : 'border-border/60'
                   }`}
@@ -110,11 +115,11 @@ export function CandidateTestsPage() {
                         <span className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground bg-muted/50 px-2 py-0.5 rounded">
                           {test.department}
                         </span>
-                        <h3 className="text-xl font-black tracking-tight mt-1 text-foreground">
+                        <h3 className="text-xl font-semibold tracking-tight mt-1 text-foreground">
                           {test.jobTitle}
                         </h3>
                       </div>
-                      <Badge className={`font-black uppercase tracking-wider text-[10px] px-2.5 py-1 ${
+                      <Badge className={`font-semibold uppercase tracking-wider text-[10px] px-2.5 py-1 ${
                         isQualified ? 'bg-green-500/15 text-green-600 dark:text-green-400 border-green-500/30' :
                         isFailed ? 'bg-red-500/15 text-red-600 dark:text-red-400 border-red-500/30' :
                         'bg-yellow-500/15 text-yellow-600 border-yellow-500/30'
@@ -125,10 +130,10 @@ export function CandidateTestsPage() {
                       </Badge>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4 bg-muted/20 p-4 rounded-xl border border-border/40">
+                    <div className="grid grid-cols-2 gap-4 bg-muted/20 p-4 rounded-md border border-border/40">
                       <div>
                         <span className="text-xs font-semibold text-muted-foreground block">Test Score</span>
-                        <div className="text-2xl font-black text-foreground mt-0.5">
+                        <div className="text-2xl font-semibold text-foreground mt-0.5">
                           {test.score !== null ? `${test.score}%` : 'N/A'}
                         </div>
                       </div>

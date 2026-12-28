@@ -93,10 +93,10 @@ export function ResetPasswordPage() {
       </button>
 
       <div className="mb-10 flex items-center gap-3">
-        <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-zinc-800 to-black flex items-center justify-center shadow-lg">
+        <div className="w-10 h-10 rounded-md bg-slate-900 flex items-center justify-center">
           <Sparkles className="text-white w-5 h-5" />
         </div>
-        <h1 className="text-2xl font-black tracking-tight text-foreground">RecruitAI</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">RecruitAI</h1>
       </div>
 
       {errorMsg ? (

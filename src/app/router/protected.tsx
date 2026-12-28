@@ -1,9 +1,20 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { Route, Navigate } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider.js';
-import { CandidateDashboardPage } from '@/modules/candidates/index.js';
-import { AssessmentPage, CandidateTestsPage, CandidateTestReportPage } from '@/modules/assessment/index.js';
-import { HRDashboardPage, CandidateDetailsPage, VideoInterviewPage } from '@/modules/interviews/index.js';
+
+const CandidateDashboardPage = lazy(() => import('@/modules/candidates/index.js').then((m) => ({ default: m.CandidateDashboardPage })));
+const AssessmentPage = lazy(() => import('@/modules/assessment/index.js').then((m) => ({ default: m.AssessmentPage })));
+const CandidateTestsPage = lazy(() => import('@/modules/assessment/index.js').then((m) => ({ default: m.CandidateTestsPage })));
+const CandidateTestReportPage = lazy(() => import('@/modules/assessment/index.js').then((m) => ({ default: m.CandidateTestReportPage })));
+const HRDashboardPage = lazy(() => import('@/modules/interviews/index.js').then((m) => ({ default: m.HRDashboardPage })));
+const CandidateDetailsPage = lazy(() => import('@/modules/interviews/index.js').then((m) => ({ default: m.CandidateDetailsPage })));
+const VideoInterviewPage = lazy(() => import('@/modules/interviews/index.js').then((m) => ({ default: m.VideoInterviewPage })));
+
+const withSuspense = (element: React.ReactNode) => (
+  <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-muted-foreground">Loading workspace...</div>}>
+    {element}
+  </Suspense>
+);
 
 interface GuardProps {
   children: React.ReactNode;
@@ -44,7 +55,7 @@ export const protectedRoutes = [
     path="/candidate-dashboard"
     element={
       <PrivateRoute allowedRoles={['CANDIDATE']}>
-        <CandidateDashboardPage />
+        {withSuspense(<CandidateDashboardPage />)}
       </PrivateRoute>
     }
   />,
@@ -53,7 +64,7 @@ export const protectedRoutes = [
     path="/candidate/tests"
     element={
       <PrivateRoute allowedRoles={['CANDIDATE']}>
-        <CandidateTestsPage />
+        {withSuspense(<CandidateTestsPage />)}
       </PrivateRoute>
     }
   />,
@@ -62,7 +73,7 @@ export const protectedRoutes = [
     path="/candidate/tests/:applicationId"
     element={
       <PrivateRoute allowedRoles={['CANDIDATE']}>
-        <CandidateTestReportPage />
+        {withSuspense(<CandidateTestReportPage />)}
       </PrivateRoute>
     }
   />,
@@ -71,7 +82,7 @@ export const protectedRoutes = [
     path="/assessment/:id"
     element={
       <PrivateRoute allowedRoles={['CANDIDATE']}>
-        <AssessmentPage />
+        {withSuspense(<AssessmentPage />)}
       </PrivateRoute>
     }
   />,
@@ -80,7 +91,7 @@ export const protectedRoutes = [
     path="/interview/:id"
     element={
       <PrivateRoute allowedRoles={['CANDIDATE']}>
-        <VideoInterviewPage />
+        {withSuspense(<VideoInterviewPage />)}
       </PrivateRoute>
     }
   />,
@@ -89,7 +100,7 @@ export const protectedRoutes = [
     path="/hr-dashboard"
     element={
       <PrivateRoute allowedRoles={['HR', 'ADMIN']}>
-        <HRDashboardPage />
+        {withSuspense(<HRDashboardPage />)}
       </PrivateRoute>
     }
   />,
@@ -98,7 +109,7 @@ export const protectedRoutes = [
     path="/applicant-details/:id"
     element={
       <PrivateRoute allowedRoles={['HR', 'ADMIN']}>
-        <CandidateDetailsPage />
+        {withSuspense(<CandidateDetailsPage />)}
       </PrivateRoute>
     }
   />,
