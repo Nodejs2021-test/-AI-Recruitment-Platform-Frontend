@@ -6,8 +6,14 @@ import { useAuth } from '@/app/providers/AuthProvider.js';
 import { Button } from '@/components/ui/Button/index.js';
 import { FormInput } from '@/components/forms/FormInput.js';
 import { Alert, AlertDescription } from '@/components/ui/Alert/index.js';
-import { Mail, Lock, User as UserIcon, Phone, AlertCircle, Sparkles } from 'lucide-react';
+import { Mail, Lock, User as UserIcon, Phone, AlertCircle } from 'lucide-react';
 import { getResumeFileError } from '@/utils/resume-file.js';
+import { PREMIUM_UPGRADE_ENABLED } from '@/utils/features.js';
+
+const MEMBERSHIP_PLANS = [
+  { value: 'Non-Premium', title: 'Standard Plan', description: 'Basic applications and dashboards.', price: 'FREE' },
+  { value: 'Premium', title: 'AI Premium', description: 'Unlock AI job matching and assessments.', price: '$15 / mo' },
+];
 
 export function RegisterForm() {
   const { register: signup } = useAuth();
@@ -19,7 +25,6 @@ export function RegisterForm() {
     register,
     handleSubmit,
     setError,
-    setValue,
     watch,
     formState: { errors, isSubmitting },
   } = useForm({
@@ -53,8 +58,8 @@ export function RegisterForm() {
     } catch (err: any) {
       const errMsg = err.message || 'Registration failed';
       const field = err.field;
-      if (field === 'email' || field === 'phoneNumber') {
-        setError(field, { type: 'manual', message: errMsg });
+      if (['fullName', 'email', 'phoneNumber', 'password'].includes(field)) {
+        setError(field, { type: 'manual', message: errMsg }, { shouldFocus: true });
       } else {
         setApiError(errMsg);
       }
@@ -121,54 +126,34 @@ export function RegisterForm() {
           error={errors.confirmPassword?.message as string}
         />
 
-        <div className="space-y-2.5">
-          <label className="text-sm font-bold text-foreground">Select Your Membership Plan</label>
-          <div className="grid grid-cols-2 gap-3.5">
-            <div 
-              onClick={() => setValue('membershipType', 'Non-Premium')}
-              className={`p-4 rounded-xl border-2 cursor-pointer transition-all duration-200 text-left flex flex-col justify-between h-28 relative ${
-                membershipType === 'Non-Premium' 
-                  ? 'border-primary bg-primary/5 shadow-md shadow-primary/5' 
-                  : 'border-zinc-200 bg-white hover:border-zinc-300'
-              }`}
-            >
-              <div>
-                <span className="font-extrabold text-sm block text-zinc-900">Standard Plan</span>
-                <span className="text-[10px] font-medium text-zinc-500 mt-1 block leading-tight">Basic applications & dashboards.</span>
-              </div>
-              <span className="font-extrabold text-xs text-primary mt-2">FREE</span>
+        {PREMIUM_UPGRADE_ENABLED && (
+          <fieldset className="space-y-2.5">
+            <legend className="text-sm font-bold text-foreground">Select Your Membership Plan</legend>
+            <div className="grid grid-cols-2 gap-3.5">
+              {MEMBERSHIP_PLANS.map((plan) => (
+                <label
+                  key={plan.value}
+                  className={`p-4 rounded-xl border-2 cursor-pointer transition-colors text-left flex flex-col justify-between min-h-28 focus-within:ring-2 focus-within:ring-ring ${
+                    membershipType === plan.value ? 'border-primary bg-primary/5' : 'border-border bg-card hover:border-primary/40'
+                  }`}
+                >
+                  <input type="radio" value={plan.value} className="sr-only" {...register('membershipType')} />
+                  <span>
+                    <span className="font-extrabold text-sm block text-foreground">{plan.title}</span>
+                    <span className="text-xs font-medium text-muted-foreground mt-1 block leading-tight">{plan.description}</span>
+                  </span>
+                  <span className="font-extrabold text-xs text-primary mt-2">{plan.price}</span>
+                </label>
+              ))}
             </div>
-
-            <div 
-              onClick={() => setValue('membershipType', 'Premium')}
-              className={`p-4 rounded-xl border-2 cursor-pointer transition-all duration-200 text-left flex flex-col justify-between h-28 relative ${
-                membershipType === 'Premium' 
-                  ? 'border-yellow-500 bg-yellow-500/5 shadow-md shadow-yellow-500/5' 
-                  : 'border-zinc-200 bg-white hover:border-zinc-300'
-              }`}
-            >
-              <div className="absolute -top-2.5 -right-2 bg-amber-600 text-white text-[9px] font-semibold uppercase px-2 py-0.5 rounded-full tracking-wider flex items-center gap-0.5">
-                <Sparkles className="w-2.5 h-2.5" /> Popular
-              </div>
-              <div>
-                <span className="font-extrabold text-sm block text-zinc-900 flex items-center gap-1">
-                  AI Premium
-                </span>
-                <span className="text-[10px] font-medium text-zinc-500 mt-1 block leading-tight">Unlock AI Job Matching % & assessments.</span>
-              </div>
-              <span className="font-extrabold text-xs text-yellow-600 dark:text-yellow-400 mt-2">$15 / mo</span>
-            </div>
-          </div>
-          <input type="hidden" {...register('membershipType')} />
-          {errors.membershipType?.message && (
-            <p className="text-xs font-semibold text-destructive">{errors.membershipType.message as string}</p>
-          )}
-        </div>
+          </fieldset>
+        )}
 
         <div className="space-y-1">
-          <label className="text-sm font-semibold text-foreground">Upload CV / Resume (PDF, DOC, DOCX; up to 10 MB)</label>
+          <label htmlFor="signup-resume" className="text-sm font-semibold text-foreground">Upload CV / Resume (PDF, DOC, DOCX; up to 10 MB)</label>
           <div className="flex flex-col gap-1.5 border border-dashed rounded-md p-3.5 bg-card">
             <input 
+              id="signup-resume"
               type="file" 
               accept=".pdf,.doc,.docx"
               onChange={(e) => {
@@ -188,7 +173,7 @@ export function RegisterForm() {
               className="w-full text-sm text-muted-foreground file:mr-4 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-zinc-800 file:text-white hover:file:bg-zinc-700 cursor-pointer"
             />
             {resumeFile && (
-              <p className="text-xs text-green-500 font-semibold">Selected: {resumeFile.name}</p>
+              <p className="text-xs text-green-700 dark:text-green-400 font-semibold">Selected: {resumeFile.name}</p>
             )}
           </div>
           {resumeError && (

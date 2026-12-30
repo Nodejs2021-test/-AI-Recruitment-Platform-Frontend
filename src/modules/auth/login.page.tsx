@@ -1,32 +1,14 @@
-import { useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { LoginForm } from './login-form.component.js';
 import { AuthLayout } from '@/components/layout/AuthLayout.js';
 import { Button } from '@/components/ui/Button/index.js';
-import { useAuth } from '@/app/providers/AuthProvider.js';
+import { useRedirectAfterLogin } from './use-redirect-after-login.js';
 import { BrandLogo } from '@/components/layout/BrandLogo.js';
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const { isAuthenticated, user, isLoading } = useAuth();
-
-  useEffect(() => {
-    if (!isLoading && isAuthenticated && user) {
-      const applyJobId = searchParams.get('applyJobId');
-      if (applyJobId) {
-        navigate(`/?applyJobId=${applyJobId}`, { replace: true });
-      } else if (user.role?.toUpperCase() === 'HR' || user.role?.toUpperCase() === 'ADMIN') {
-        navigate('/hr-dashboard', { replace: true });
-      } else {
-        navigate('/candidate-dashboard', { replace: true });
-      }
-    }
-  }, [isAuthenticated, user, isLoading, navigate, searchParams]);
-
-  if (isLoading) {
-    return null;
-  }
+  const { search, state } = useLocation();
+  useRedirectAfterLogin();
 
   return (
     <AuthLayout
@@ -44,7 +26,7 @@ export function LoginPage() {
 
       <div className="mt-8 text-center text-sm font-medium text-muted-foreground">
         Don't have an account?{' '}
-        <Button variant="link" className="p-0 h-auto font-bold" onClick={() => navigate('/register')}>
+        <Button variant="link" className="p-0 h-auto font-bold" onClick={() => navigate({ pathname: '/register', search }, { state })}>
           Register
         </Button>
       </div>

@@ -7,8 +7,13 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button/index.js';
 import { Card, CardContent } from '@/components/ui/Card/index.js';
-import { useAuth } from '@/app/providers/AuthProvider.js';
 import axios from 'axios';
+
+const getTimeGreeting = () => {
+  const hour = new Date().getHours();
+  if (hour >= 17 || hour < 5) return 'Hello, Good Evening';
+  return hour >= 12 ? 'Hello, Good Afternoon' : 'Hello, Good Morning';
+};
 
 interface QuestionAnswer {
   questionText: string;
@@ -19,7 +24,6 @@ interface QuestionAnswer {
 export function VideoInterviewPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { accessToken } = useAuth();
   const applicationId = parseInt(id || '0', 10);
 
   const [stream, setStream] = useState<MediaStream | null>(null);
@@ -36,7 +40,10 @@ export function VideoInterviewPage() {
   const [questions, setQuestions] = useState<string[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<QuestionAnswer[]>([]);
-  const [currentAnswer, setCurrentAnswer] = useState('');
+  const [currentAnswer, setAnswerText] = useState('');
+  const [canResume, setCanResume] = useState(false);
+  // Set once the interviewer has finished, until the answers have been handed in.
+  const [answersToSubmit, setAnswersToSubmit] = useState<QuestionAnswer[] | null>(null);
   // Audio & Voice States
   const [micLevel, setMicLevel] = useState(0);
   const [isAiSpeaking, setIsAiSpeaking] = useState(false);
@@ -58,8 +65,16 @@ export function VideoInterviewPage() {
   const responseModeRef = useRef<'voice' | 'written'>('voice');
   const nextQuestionRef = useRef<() => void>(() => {});
   const interviewOverRef = useRef(false);
-  const committedAnswerRef = useRef('');  // Silence detection thresholds
+  // Text already in the answer box when the microphone (re)starts
+  const committedAnswerRef = useRef('');
+  const currentAnswerRef = useRef('');
+  // Silence detection threshold
   const SILENCE_MS = 3000;
+
+  const setCurrentAnswer = (text: string) => {
+    currentAnswerRef.current = text;
+    setAnswerText(text);
+  };
 
   // Camera & Mic Permissions
   const requestPermissions = async () => {
@@ -74,7 +89,6 @@ export function VideoInterviewPage() {
       setHasPermissions(true);
       toast.success('Camera and microphone access granted successfully!');
       
-      setupAudioAnalyzer(mediaStream);
     } catch (err: any) {
       console.error(err);
       setHasPermissions(false);
@@ -127,8 +141,9 @@ export function VideoInterviewPage() {
     }
   }, [stream, hasPermissions, started]);
 
-  // Clean Up Media Tracks
+  // Start the microphone meter with the stream and release both together
   useEffect(() => {
+    if (stream) setupAudioAnalyzer(stream);
     return () => {
       if (stream) {
         stream.getTracks().forEach(track => track.stop());
@@ -138,6 +153,7 @@ export function VideoInterviewPage() {
       }
       if (audioContextRef.current) {
         audioContextRef.current.close();
+        audioContextRef.current = null;
       }
       if (window.speechSynthesis) {
         window.speechSynthesis.cancel();
@@ -178,6 +194,7 @@ export function VideoInterviewPage() {
     recognition.onend = () => {
       // Auto restart if still in voice mode (refs avoid stale closure values)
       if (isListeningRef.current && responseModeRef.current === 'voice' && !window.speechSynthesis.speaking) {
+        committedAnswerRef.current = currentAnswerRef.current;
         try { recognition.start(); } catch {}
       }
     };
@@ -198,33 +215,13 @@ export function VideoInterviewPage() {
     const checkInterviewStatus = async () => {
       setCheckingStatus(true);
       try {
-        const res = await axios.get(`/interviews/session/${applicationId}?start=false`, {
-          headers: { Authorization: `Bearer ${accessToken}` }
-        });
-
+        const res = await axios.get(`/interviews/session/${applicationId}?start=false`);
         const status = res.data?.status;
         if (status === 'COMPLETED' || status === 'NOT_ATTENDED' || status === 'CANCELLED') {
           setInactiveStatus(status);
         } else if (status === 'IN_PROGRESS') {
-          const loadedQuestions: string[] = res.data?.technicalQuestions || [];
-          const loadedAnswers: QuestionAnswer[] = res.data?.answers || [];
-
-          if (loadedQuestions.length > 0) {
-            setQuestions(loadedQuestions);
-            setAnswers(loadedAnswers);
-            setStarted(true);
-
-            const currentIdx = loadedAnswers.length;
-            setCurrentIndex(currentIdx);
-
-            const currentMode = detectMode(loadedQuestions[currentIdx]);
-            setResponseMode(currentMode);
-            responseModeRef.current = currentMode;
-
-            setTimeout(() => {
-              speakLines([loadedQuestions[currentIdx]]);
-            }, 1500);
-          }
+          // The candidate continues from the start screen, so the camera and microphone work again.
+          setCanResume(true);
         }
       } catch (err: any) {
         console.error('Failed to check interview status on mount:', err);
@@ -240,7 +237,7 @@ export function VideoInterviewPage() {
     if (applicationId) {
       checkInterviewStatus();
     }
-  }, [applicationId, accessToken]);
+  }, [applicationId]);
 
   // Handle Start Voice Interview
   const handleStartInterview = async () => {
@@ -251,16 +248,8 @@ export function VideoInterviewPage() {
 
     setLoadingQuestions(true);
     try {
-      const localHour = new Date().getHours();
-      let timeGreeting = "Hello, Good Morning";
-      if (localHour >= 12 && localHour < 17) {
-        timeGreeting = "Hello, Good Afternoon";
-      } else if (localHour >= 17 || localHour < 5) {
-        timeGreeting = "Hello, Good Evening";
-      }
-
-      const res = await axios.get(`/interviews/session/${applicationId}?greeting=${encodeURIComponent(timeGreeting)}&start=true`, {
-        headers: { Authorization: `Bearer ${accessToken}` }
+      const res = await axios.get(`/interviews/session/${applicationId}`, {
+        params: { greeting: getTimeGreeting(), start: true }
       });
 
       const loadedQuestions: string[] = res.data?.technicalQuestions || [];
@@ -275,6 +264,12 @@ export function VideoInterviewPage() {
       setStarted(true);
 
       const currentIdx = loadedAnswers.length;
+      if (currentIdx >= loadedQuestions.length) {
+        // The last answer was saved, but its follow-up question never arrived.
+        setCurrentIndex(loadedQuestions.length - 1);
+        await advanceInterview(loadedAnswers, loadedQuestions);
+        return;
+      }
       setCurrentIndex(currentIdx);
 
       const currentMode = detectMode(loadedQuestions[currentIdx]);
@@ -407,7 +402,7 @@ export function VideoInterviewPage() {
 
   const startListening = () => {
     if (!recognitionRef.current) return;
-    committedAnswerRef.current = currentAnswer;
+    committedAnswerRef.current = currentAnswerRef.current;
     try {
       recognitionRef.current.start();
       setIsListening(true);
@@ -426,7 +421,7 @@ export function VideoInterviewPage() {
 
   // Handle Question Navigation
   const handleNextQuestion = async () => {
-    if (!currentAnswer.trim()) {
+    if (!currentAnswer.trim() || submitting || answersToSubmit) {
       return;
     }
 
@@ -443,29 +438,32 @@ export function VideoInterviewPage() {
     };
 
     const updatedAnswers = [...answers, newQa];
-    setAnswers(updatedAnswers);
     const candidateAnswer = currentAnswer.trim();
+    setAnswers(updatedAnswers);
     setCurrentAnswer('');
-    setSubmitting(true);
 
     try {
-      const localHour = new Date().getHours();
-      let timeGreeting = "Hello, Good Morning";
-      if (localHour >= 12 && localHour < 17) {
-        timeGreeting = "Hello, Good Afternoon";
-      } else if (localHour >= 17 || localHour < 5) {
-        timeGreeting = "Hello, Good Evening";
-      }
+      await advanceInterview(updatedAnswers, questions);
+    } catch (err: any) {
+      console.error('Failed to progress to next question:', err);
+      toast.error('Your answer was not sent. Check your connection, then send it again.');
+      // Keep the answer, and wait for the candidate instead of resending in a loop
+      setAnswers(answers);
+      setCurrentAnswer(candidateAnswer);
+      setAutoPaused(true);
+    }
+  };
 
-      const nextRes = await axios.post('/interviews/next-question', {
+  // Sends the answers so far and moves on to the next question or to the end
+  const advanceInterview = async (allAnswers: QuestionAnswer[], askedQuestions: string[]) => {
+    setSubmitting(true);
+    try {
+      const { data } = await axios.post('/interviews/next-question', {
         applicationId,
-        answers: updatedAnswers,
-        timeGreeting
-      }, {
-        headers: { Authorization: `Bearer ${accessToken}` }
+        answers: allAnswers,
+        timeGreeting: getTimeGreeting(),
       });
-
-      const { acknowledgement, nextQuestion, isFinished } = nextRes.data;
+      const { acknowledgement, nextQuestion, isFinished } = data;
 
       if (isFinished) {
         interviewOverRef.current = true;
@@ -473,30 +471,20 @@ export function VideoInterviewPage() {
           acknowledgement || "Got it, thanks for sharing that.",
           nextQuestion || "That's everything from my side. Thanks a lot for your time today."
         ]);
-        await handleFinalSubmit(updatedAnswers);
-      } else {
-        const nextQuestions = [...questions, nextQuestion];
-        setQuestions(nextQuestions);
-
-        const nextIdx = currentIndex + 1;
-        setCurrentIndex(nextIdx);
-
-        // Auto detect coding/formula question
-        const nextMode = detectMode(nextQuestion);
-        setResponseMode(nextMode);
-        responseModeRef.current = nextMode;
-
-        speakLines([
-          acknowledgement || "Got it, thanks.",
-          nextQuestion
-        ]);
+        await handleFinalSubmit(allAnswers);
+        return;
       }
-    } catch (err: any) {
-      console.error('Failed to progress to next question:', err);
-      toast.error('Connection issue. Retrying answer submission...');
-      // Revert state so candidate doesn't lose progress
-      setAnswers(answers);
-      setCurrentAnswer(candidateAnswer);
+
+      const nextQuestions = [...askedQuestions, nextQuestion];
+      setQuestions(nextQuestions);
+      setCurrentIndex(nextQuestions.length - 1);
+
+      // Auto detect coding/formula question
+      const nextMode = detectMode(nextQuestion);
+      setResponseMode(nextMode);
+      responseModeRef.current = nextMode;
+
+      speakLines([acknowledgement || "Got it, thanks.", nextQuestion]);
     } finally {
       setSubmitting(false);
     }
@@ -509,7 +497,7 @@ export function VideoInterviewPage() {
   useEffect(() => {
     setAutoCountdown(null);
 
-    if (!started || finished || submitting || isAiSpeaking) return;
+    if (!started || finished || submitting || isAiSpeaking || answersToSubmit) return;
     if (autoPaused) return;
 
     const textLength = currentAnswer.trim().length;
@@ -521,7 +509,7 @@ export function VideoInterviewPage() {
     }, SILENCE_MS);
 
     return () => clearTimeout(timer);
-  }, [currentAnswer, started, finished, submitting, isAiSpeaking, autoPaused]);
+  }, [currentAnswer, started, finished, submitting, isAiSpeaking, autoPaused, answersToSubmit]);
 
   // Countdown timer: 3 -> 2 -> 1 -> trigger auto advance
   useEffect(() => {
@@ -547,23 +535,25 @@ export function VideoInterviewPage() {
   };
 
   const handleFinalSubmit = async (finalAnswers: QuestionAnswer[]) => {
+    setAnswersToSubmit(finalAnswers);
     setSubmitting(true);
     try {
       // Save completed state on backend
-      await axios.post(`/interviews/submit-session`, { applicationId, answers: finalAnswers }, {
-        headers: { Authorization: `Bearer ${accessToken}` }
+      await axios.post('/interviews/submit-session', { applicationId, answers: finalAnswers }).catch((err) => {
+        // Not found means an earlier attempt already completed the interview.
+        if (err.response?.status !== 404) throw err;
       });
 
       // Trigger AI evaluation report generation
-      await axios.post(`/interviews/evaluate/${applicationId}`, {}, {
-        headers: { Authorization: `Bearer ${accessToken}` }
-      });
+      await axios.post(`/interviews/evaluate/${applicationId}`, {});
 
+      stream?.getTracks().forEach((track) => track.stop());
+      setAnswersToSubmit(null);
       setFinished(true);
-      toast.success('AI Voice Interview completed and evaluated successfully!');
+      toast.success('Interview completed. Your answers were submitted.');
     } catch (err: any) {
       console.error(err);
-      toast.error(err.response?.data?.error || err.message || 'Error finalising interview. Please try again.');
+      toast.error(err.response?.data?.error || 'Your interview could not be submitted. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -624,7 +614,7 @@ export function VideoInterviewPage() {
             <div>
               <h2 className="text-2xl font-black tracking-tight">AI Voice Interview Completed!</h2>
               <p className="text-zinc-400 text-sm mt-2 leading-relaxed">
-                Thank you for completing your dynamic AI voice interview. Your voice transcript and written solutions have been saved and successfully evaluated by HR.
+                Thank you for completing your dynamic AI voice interview. Your voice transcript and written solutions have been saved. HR will review them and get back to you.
               </p>
             </div>
             <Button 
@@ -642,13 +632,13 @@ export function VideoInterviewPage() {
   return (
     <div className="min-h-screen bg-zinc-950 text-white flex flex-col font-sans">
       {/* Header Bar */}
-      <nav className="h-16 border-b border-zinc-850 px-6 flex items-center justify-between bg-zinc-900/50 backdrop-blur-md sticky top-0 z-50">
+      <nav className="h-16 border-b border-zinc-800 px-6 flex items-center justify-between bg-zinc-900/50 backdrop-blur-md sticky top-0 z-50">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center shadow-md">
             <BrainCircuit className="w-4 h-4 text-white" />
           </div>
           <span className="font-extrabold text-base tracking-tight">
-            RecruitAI <span className="text-emerald-400 font-bold text-xs ml-1">Voice Interview</span>
+            HireDesk <span className="text-emerald-400 font-bold text-xs ml-1">Voice Interview</span>
           </span>
         </div>
 
@@ -706,7 +696,7 @@ export function VideoInterviewPage() {
                     className="w-full py-3.5 font-bold bg-emerald-500 text-zinc-950 hover:bg-emerald-400 rounded-xl shadow-lg flex items-center justify-center gap-2"
                   >
                     {loadingQuestions ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />}
-                    Start Voice Interview Now
+                    {canResume ? 'Resume Voice Interview' : 'Start Voice Interview Now'}
                   </Button>
                 )}
               </div>
@@ -885,6 +875,7 @@ export function VideoInterviewPage() {
                         onFocus={() => {
                           if (isListening) stopListening(); // Pause mic while reviewing/editing
                         }}
+                        aria-label="Your answer"
                         placeholder="Speak into your microphone naturally... your spoken response will be transcribed here automatically in real-time. You can manually edit this text at any time."
                         rows={5}
                         className="w-full p-3.5 rounded-xl border border-zinc-800 bg-zinc-950 text-sm text-zinc-200 focus:outline-none focus:border-emerald-500/50 resize-none font-medium"
@@ -898,6 +889,7 @@ export function VideoInterviewPage() {
                       <textarea 
                         value={currentAnswer}
                         onChange={(e) => setCurrentAnswer(e.target.value)}
+                        aria-label="Your written answer"
                         placeholder="// Type your code, formula, logic, or detailed solution here..."
                         rows={6}
                         className="w-full p-3.5 rounded-xl border border-zinc-800 bg-zinc-950 text-sm text-purple-200 font-mono focus:outline-none focus:border-purple-500/50 resize-none"
@@ -912,6 +904,17 @@ export function VideoInterviewPage() {
                       <span className="text-xs font-bold text-emerald-300">
                         AI Interviewer is processing your response...
                       </span>
+                    </div>
+                  )}
+
+                  {!submitting && answersToSubmit && (
+                    <div role="alert" className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <span className="text-xs font-bold text-red-300">
+                        The interview is over, but your answers have not been submitted yet. Keep this page open and try again.
+                      </span>
+                      <Button size="sm" onClick={() => handleFinalSubmit(answersToSubmit)} className="shrink-0 font-bold">
+                        Submit interview
+                      </Button>
                     </div>
                   )}
 
@@ -967,7 +970,7 @@ export function VideoInterviewPage() {
                     </div>
                   )}
 
-                  {autoCountdown === null && !autoPaused && !isAiSpeaking && !submitting && started && (
+                  {autoCountdown === null && !autoPaused && !isAiSpeaking && !submitting && !answersToSubmit && (
                     <p className="text-[11px] font-semibold text-zinc-500 text-center">
                       Auto-advance active: stop speaking or typing for 3 seconds to send response.
                     </p>

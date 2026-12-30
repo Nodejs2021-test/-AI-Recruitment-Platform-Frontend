@@ -7,7 +7,8 @@ import { Progress } from '@/components/ui/Loader/index.js';
 import { 
   Mail, Phone, Edit, KeyRound, FileText, Upload, Sparkles, Loader2, Briefcase, Trash2, AlertCircle
 } from 'lucide-react';
-import { BACKEND_URL } from '@/app/providers/AuthProvider.js';
+import { openResumeFile } from '@/services/api/resume-download.js';
+import { PREMIUM_UPGRADE_ENABLED } from '@/utils/features.js';
 
 interface CandidateProfileCardProps {
   user: any;
@@ -51,7 +52,7 @@ export function CandidateProfileCard({
     <Card className="overflow-hidden shadow-xl border-t-4 border-t-primary">
       <CardContent className="p-4 sm:p-6">
         <Tabs defaultValue="profile" className="w-full">
-          <TabsList className="grid w-full grid-cols-3 mb-6 bg-muted/50 p-1 rounded-lg">
+          <TabsList className="grid h-auto w-full grid-cols-3 mb-6 bg-muted/50 p-1 rounded-lg">
             <TabsTrigger value="profile" className="text-xs font-bold py-2">Profile</TabsTrigger>
             <TabsTrigger value="experience" className="text-xs font-bold py-2">Experience</TabsTrigger>
             <TabsTrigger value="skills" className="text-xs font-bold py-2">Skills</TabsTrigger>
@@ -105,14 +106,7 @@ export function CandidateProfileCard({
                         variant="outline" 
                         size="sm" 
                         className="w-full font-bold text-xs gap-1.5"
-                        onClick={() => {
-                          const resume = availableResume;
-                          if (resume.downloadUrl || resume.filePath.startsWith('http')) {
-                            window.open(resume.downloadUrl || resume.filePath, '_blank', 'noopener,noreferrer');
-                          } else {
-                            window.open(`${BACKEND_URL}/uploads/${resume.filePath.replace(/\\/g, '/').split('/').pop()}`, '_blank', 'noopener,noreferrer');
-                          }
-                        }}
+                        onClick={() => openResumeFile(availableResume)}
                       >
                         <FileText className="w-3.5 h-3.5" /> View CV File
                       </Button>
@@ -187,7 +181,7 @@ export function CandidateProfileCard({
                     {profile.membershipType}
                   </Badge>
                 </div>
-                {profile.membershipType !== 'Premium' && (
+                {PREMIUM_UPGRADE_ENABLED && profile.membershipType !== 'Premium' && (
                   <Button 
                     size="sm" 
                     onClick={onUpgradeProfile} 
@@ -275,7 +269,7 @@ export function CandidateProfileCard({
                         </div>
                         <div className="flex flex-wrap gap-2 items-center">
                           {visibleSkills.map((sr: any) => {
-                            const displayRating = sr.rating <= 5 ? sr.rating * 2 : sr.rating;
+                            const displayRating = sr.rating;
                             return (
                               <Badge
                                 key={sr.id}

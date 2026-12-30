@@ -34,6 +34,13 @@ interface JobFormModalProps {
   isUpdatingJobStatus: boolean;
 }
 
+const DEPARTMENTS = ['Engineering', 'Product', 'Design', 'Marketing'];
+const EMPLOYMENT_TYPES = ['Full-time', 'Part-time', 'Contract'];
+
+// A saved or AI-extracted value may not be one of the usual options.
+const withCurrent = (options: string[], current?: string) =>
+  !current || options.includes(current) ? options : [...options, current];
+
 export function JobFormModal({
   jobOpen,
   onJobOpenChange,
@@ -141,8 +148,9 @@ export function JobFormModal({
           ) : (
             <div className="space-y-4 py-2">
               <div className="space-y-2">
-                <Label>Job Title</Label>
-                <Input 
+                <Label htmlFor="job-title">Job Title</Label>
+                <Input
+                  id="job-title"
                   value={jobForm.title} 
                   onChange={(e) => setJobForm({ ...jobForm, title: e.target.value })} 
                   placeholder="e.g. Senior Fullstack Engineer"
@@ -150,37 +158,33 @@ export function JobFormModal({
                 {jobFormFieldErrors.title && <p className="text-xs font-semibold text-destructive">{jobFormFieldErrors.title}</p>}
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label>Department</Label>
+                  <Label htmlFor="job-department">Department</Label>
                   <Select value={jobForm.department} onValueChange={(val) => setJobForm({ ...jobForm, department: val })}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="job-department"><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Engineering">Engineering</SelectItem>
-                      <SelectItem value="Product">Product</SelectItem>
-                      <SelectItem value="Design">Design</SelectItem>
-                      <SelectItem value="Marketing">Marketing</SelectItem>
+                      {withCurrent(DEPARTMENTS, jobForm.department).map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}
                     </SelectContent>
                   </Select>
                   {jobFormFieldErrors.department && <p className="text-xs font-semibold text-destructive">{jobFormFieldErrors.department}</p>}
                 </div>
                 <div className="space-y-2">
-                  <Label>Employment Type</Label>
+                  <Label htmlFor="job-employmentType">Employment Type</Label>
                   <Select value={jobForm.employmentType} onValueChange={(val) => setJobForm({ ...jobForm, employmentType: val })}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="job-employmentType"><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Full-time">Full-time</SelectItem>
-                      <SelectItem value="Part-time">Part-time</SelectItem>
-                      <SelectItem value="Contract">Contract</SelectItem>
+                      {withCurrent(EMPLOYMENT_TYPES, jobForm.employmentType).map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label>Location</Label>
-                  <Input 
+                  <Label htmlFor="job-location">Location</Label>
+                  <Input
+                    id="job-location"
                     value={jobForm.location} 
                     onChange={(e) => setJobForm({ ...jobForm, location: e.target.value })} 
                     placeholder="e.g. Remote / New York"
@@ -188,8 +192,9 @@ export function JobFormModal({
                   {jobFormFieldErrors.location && <p className="text-xs font-semibold text-destructive">{jobFormFieldErrors.location}</p>}
                 </div>
                 <div className="space-y-2">
-                  <Label>Experience Required</Label>
-                  <Input 
+                  <Label htmlFor="job-experienceRequired">Experience Required</Label>
+                  <Input
+                    id="job-experienceRequired"
                     value={jobForm.experienceRequired} 
                     onChange={(e) => setJobForm({ ...jobForm, experienceRequired: e.target.value })} 
                     placeholder="e.g. 3+ years"
@@ -199,8 +204,9 @@ export function JobFormModal({
               </div>
 
               <div className="space-y-2">
-                <Label>Salary Range</Label>
-                <Input 
+                <Label htmlFor="job-salaryRange">Salary Range</Label>
+                <Input
+                  id="job-salaryRange"
                   value={jobForm.salaryRange} 
                   onChange={(e) => setJobForm({ ...jobForm, salaryRange: e.target.value })} 
                   placeholder="e.g. $100,000 - $130,000"
@@ -209,8 +215,9 @@ export function JobFormModal({
               </div>
 
               <div className="space-y-2">
-                <Label>Required Skills (Comma-separated)</Label>
-                <Input 
+                <Label htmlFor="job-requiredSkills">Required Skills (Comma-separated)</Label>
+                <Input
+                  id="job-requiredSkills"
                   value={jobForm.requiredSkills} 
                   onChange={(e) => setJobForm({ ...jobForm, requiredSkills: e.target.value })} 
                   placeholder="React, TypeScript, Node.js, PostgreSQL"
@@ -219,8 +226,9 @@ export function JobFormModal({
               </div>
 
               <div className="space-y-2">
-                <Label>Job Description</Label>
-                <textarea 
+                <Label htmlFor="job-description">Job Description</Label>
+                <textarea
+                  id="job-description"
                   value={jobForm.description} 
                   onChange={(e) => setJobForm({ ...jobForm, description: e.target.value })} 
                   rows={4}
@@ -231,9 +239,9 @@ export function JobFormModal({
               </div>
 
               <div className="flex items-center justify-between pt-2">
-                <Label>Status</Label>
+                <Label htmlFor="job-status">Status</Label>
                 <Select value={jobForm.status} onValueChange={(val) => setJobForm({ ...jobForm, status: val })}>
-                  <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="job-status" className="w-32"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="OPEN">Open</SelectItem>
                     <SelectItem value="CLOSED">Closed</SelectItem>
@@ -249,18 +257,25 @@ export function JobFormModal({
                 type="button" 
                 variant="destructive" 
                 onClick={() => {
-                  onDeleteJob(editingJob.id);
-                  onJobOpenChange(false);
+                  const count = editingJob.applicationCount || 0;
+                  const impact = count > 0
+                    ? ` This also permanently deletes ${count} ${count === 1 ? 'application' : 'applications'} with their test results and interviews.`
+                    : '';
+                  if (window.confirm(`Delete "${editingJob.title}"?${impact} This cannot be undone.`)) {
+                    onDeleteJob(editingJob.id);
+                  }
                 }} 
                 disabled={isDeletingJob}
               >
-                Delete Job
+                {isDeletingJob ? 'Deleting...' : 'Delete Job'}
               </Button>
             )}
             <Button type="button" variant="ghost" onClick={() => onJobOpenChange(false)}>Cancel</Button>
-            <Button type="button" onClick={onSaveJob} disabled={isSavingJob} className="font-bold">
-              {isSavingJob ? 'Saving...' : editingJob ? 'Update Posting' : 'Publish Posting'}
-            </Button>
+            {(editingJob || jobModalTab === 'manual') && (
+              <Button type="button" onClick={onSaveJob} disabled={isSavingJob} className="font-bold">
+                {isSavingJob ? 'Saving...' : editingJob ? 'Update Posting' : 'Publish Posting'}
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

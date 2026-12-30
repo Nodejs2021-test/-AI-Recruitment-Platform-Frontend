@@ -1,91 +1,51 @@
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '@/app/providers/AuthProvider.js';
+import { Link, useNavigate } from 'react-router-dom';
 import { useGetCandidateTestsQuery } from './assessment.api.js';
 import { Button } from '@/components/ui/Button/index.js';
 import { Card, CardContent } from '@/components/ui/Card/index.js';
 import { Badge } from '@/components/ui/Badge/index.js';
 import { Progress } from '@/components/ui/Loader/index.js';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/Alert/index.js';
-import { Breadcrumb } from '@/components/layout/Breadcrumb.js';
-import { 
-  Sparkles, ArrowLeft, Sun, Moon, LogOut, FileText, CheckCircle2, XCircle, 
-  Clock, Calendar, ChevronRight, AlertCircle
+import { DashboardLayout } from '@/components/layout/DashboardLayout.js';
+import {
+  FileText, CheckCircle2, XCircle, Clock, Calendar, ChevronRight, AlertCircle, ListTodo, Briefcase
 } from 'lucide-react';
 
 export function CandidateTestsPage() {
-  const { logout, themeMode, toggleTheme } = useAuth();
   const navigate = useNavigate();
 
-  const { data, isLoading } = useGetCandidateTestsQuery();
+  const { data, isLoading, isError, refetch } = useGetCandidateTestsQuery();
   const tests = data?.tests || [];
 
   return (
-    <div className="min-h-screen bg-background text-foreground font-sans pb-12">
-      {/* Navbar */}
-      <nav className="sticky top-0 z-50 border-b bg-background/80 backdrop-blur-xl">
-        <div className="container mx-auto px-4 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Button variant="ghost" size="sm" onClick={() => navigate('/candidate-dashboard')} className="font-bold gap-1.5">
-              <ArrowLeft className="w-4 h-4" /> Back to Dashboard
-            </Button>
-            <div className="h-4 w-px bg-border hidden sm:block" />
-            <div className="hidden sm:flex items-center gap-2 cursor-pointer" onClick={() => navigate('/')}>
-              <div className="w-7 h-7 rounded-md bg-slate-900 flex items-center justify-center">
-                <Sparkles className="text-white w-3.5 h-3.5" />
-              </div>
-              <span className="font-bold text-base tracking-tight">RecruitAI <span className="opacity-50">Test History</span></span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <Button variant="ghost" size="icon" onClick={toggleTheme}>
-              {themeMode === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-destructive hover:text-destructive/90 hover:bg-destructive/10 font-bold"
-              onClick={async () => {
-                await logout();
-                navigate('/');
-              }}
-            >
-              <LogOut className="w-4 h-4 mr-2" /> Sign Out
-            </Button>
-          </div>
-        </div>
-      </nav>
-
-      {/* Page header */}
-      <div className="border-b bg-card py-8">
-        <div className="container mx-auto px-4 max-w-5xl">
-          <Breadcrumb items={[
-            { label: 'Candidate dashboard', href: '/candidate-dashboard' },
-            { label: 'Assessment history', current: true },
-          ]} />
-          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-            <div>
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-xs font-extrabold text-primary mb-3">
-                <FileText className="w-3.5 h-3.5" /> Application Test History
-              </div>
-              <h1 className="text-3xl md:text-4xl font-semibold tracking-tight">
-                My Assessment History
-              </h1>
-              <p className="text-muted-foreground text-sm mt-1">
-                View your adaptive test scores, pass/fail status, and AI skill analysis for each applied position.
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Content */}
-      <main className="container mx-auto px-4 py-8 max-w-5xl">
+    <DashboardLayout
+      navItems={[
+        { key: 'applications', label: 'Applications', icon: <ListTodo className="w-4 h-4" />, onClick: () => navigate('/candidate-dashboard') },
+        { key: 'tests', label: 'My Tests', icon: <FileText className="w-4 h-4" />, onClick: () => navigate('/candidate/tests') },
+      ]}
+      activeKey="tests"
+      title="My Assessment History"
+      subtitle="Test scores, outcomes, and skill analysis for each position you applied for."
+      breadcrumbs={[
+        { label: 'Candidate dashboard', href: '/candidate-dashboard' },
+        { label: 'Assessment history', current: true },
+      ]}
+      footerItems={[
+        { key: 'jobs', label: 'Browse Jobs', icon: <Briefcase className="w-4 h-4" />, onClick: () => navigate('/') },
+      ]}
+    >
         {isLoading ? (
           <div className="py-12 flex flex-col items-center justify-center space-y-4">
             <Progress value={45} className="w-64" />
             <p className="text-xs font-bold text-muted-foreground">Loading test attempts...</p>
           </div>
+        ) : isError ? (
+          <Alert variant="destructive" className="max-w-xl">
+            <AlertCircle className="w-4 h-4" />
+            <AlertDescription className="flex flex-wrap items-center gap-3">
+              We could not load your tests.
+              <Button size="sm" variant="outline" onClick={() => refetch()}>Try again</Button>
+            </AlertDescription>
+          </Alert>
         ) : tests.length === 0 ? (
           <Alert className="bg-blue-500/10 border-blue-500/20 text-blue-500 max-w-xl mx-auto py-6">
             <AlertCircle className="w-5 h-5 text-blue-500" />
@@ -126,7 +86,7 @@ export function CandidateTestsPage() {
                       }`}>
                         {isQualified ? <CheckCircle2 className="w-3 h-3 mr-1 inline" /> : null}
                         {isFailed ? <XCircle className="w-3 h-3 mr-1 inline" /> : null}
-                        {test.passFailStatus}
+                        {test.passFailStatus === 'REVIEW' ? 'In review' : test.passFailStatus}
                       </Badge>
                     </div>
 
@@ -150,10 +110,14 @@ export function CandidateTestsPage() {
                         <Calendar className="w-3.5 h-3.5" />
                         <span>{new Date(test.testDate).toLocaleDateString()}</span>
                       </div>
-                      <div className="flex items-center gap-1 text-primary font-bold hover:underline">
-                        <span>View Detailed Report</span>
+                      <Link
+                        to={`/candidate/tests/${test.applicationId}`}
+                        onClick={(event) => event.stopPropagation()}
+                        className="flex items-center gap-1 text-primary font-bold hover:underline"
+                      >
+                        View Detailed Report
                         <ChevronRight className="w-4 h-4" />
-                      </div>
+                      </Link>
                     </div>
                   </CardContent>
                 </Card>
@@ -161,8 +125,7 @@ export function CandidateTestsPage() {
             })}
           </div>
         )}
-      </main>
-    </div>
+    </DashboardLayout>
   );
 }
 

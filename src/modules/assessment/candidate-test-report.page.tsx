@@ -69,15 +69,15 @@ export function CandidateTestReportPage() {
           </div>
 
           <div className="flex items-center gap-3">
-            <Button variant="ghost" size="icon" onClick={toggleTheme}>
+            <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="Toggle theme">
               {themeMode === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
             </Button>
             <Button
               variant="ghost"
               size="sm"
               className="text-destructive hover:text-destructive/90 hover:bg-destructive/10 font-bold"
-              onClick={async () => {
-                await logout();
+              onClick={() => {
+                logout();
                 navigate('/');
               }}
             >

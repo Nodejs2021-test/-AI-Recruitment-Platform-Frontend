@@ -17,15 +17,17 @@ interface CandidateRatingModalProps {
   isPending: boolean;
 }
 
-const StarRating = ({ value, onChange }: { value: number; onChange: (rating: number) => void }) => {
+const StarRating = ({ label, value, onChange }: { label: string; value: number; onChange: (rating: number) => void }) => {
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex items-center gap-1" role="group" aria-label={`Rate ${label}`}>
       {[1, 2, 3, 4, 5].map((star) => (
         <button
           key={star}
           type="button"
           onClick={() => onChange(star)}
-          className="focus:outline-none transition-transform active:scale-95 cursor-pointer"
+          aria-label={`${star} of 5 stars`}
+          aria-pressed={star === value}
+          className="p-1 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-transform active:scale-95 cursor-pointer"
         >
           <Star 
             className={`w-6 h-6 transition-colors ${
@@ -67,6 +69,7 @@ export function CandidateRatingModal({
         <div className="py-6 space-y-6">
           <div className="flex gap-2">
             <Input
+              aria-label="Add a skill"
               placeholder="Add custom skill (e.g. Docker, TypeScript...)"
               value={newSkill}
               onChange={(e) => onNewSkillChange(e.target.value)}
@@ -86,7 +89,7 @@ export function CandidateRatingModal({
                   <div key={skill} className="bg-muted/20 p-4 rounded-xl border border-border/80 shadow-sm flex items-center justify-between gap-4">
                     <div className="flex-1 min-w-0">
                       <span className="font-bold text-sm block truncate text-foreground mb-1.5">{skill}</span>
-                      <StarRating value={rating} onChange={(val) => onRatingChange(skill, val)} />
+                      <StarRating label={skill} value={rating} onChange={(val) => onRatingChange(skill, val)} />
                     </div>
                     <div className="flex items-center gap-3">
                       {rating > 0 && (
@@ -103,6 +106,7 @@ export function CandidateRatingModal({
                         size="icon" 
                         className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg shrink-0" 
                         onClick={() => onRemoveSkill(skill)}
+                        aria-label={`Remove ${skill}`}
                       >
                         <Trash2 className="w-4 h-4" />
                       </Button>

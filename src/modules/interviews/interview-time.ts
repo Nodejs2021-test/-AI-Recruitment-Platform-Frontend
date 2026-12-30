@@ -58,3 +58,16 @@ export function formatInterviewStart(startAt?: string, fallbackDate?: string, fa
 export function formatTimeZone(timeZone?: string, startAt?: string): string {
   return startAt ? getBrowserTimeZone() : timeZone || getBrowserTimeZone();
 }
+
+/** Formats a plain YYYY-MM-DD date without shifting it to another timezone's day. */
+export function formatCalendarDate(date: string, options: Intl.DateTimeFormatOptions): string {
+  const parsed = new Date(`${date.split('T')[0]}T00:00:00`);
+  return Number.isNaN(parsed.getTime()) ? date : parsed.toLocaleDateString(undefined, options);
+}
+
+/** The local calendar day of an interview, matching the local time shown next to it. */
+export function getInterviewDay(interview: { startAt?: string; date?: string }): string {
+  const instant = interview.startAt ? new Date(interview.startAt) : null;
+  if (instant && !Number.isNaN(instant.getTime())) return getLocalDateInputValue(instant);
+  return interview.date?.split('T')[0] ?? '';
+}

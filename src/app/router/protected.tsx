@@ -1,14 +1,14 @@
 import React, { lazy, Suspense } from 'react';
-import { Route, Navigate } from 'react-router-dom';
+import { Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider.js';
 
-const CandidateDashboardPage = lazy(() => import('@/modules/candidates/index.js').then((m) => ({ default: m.CandidateDashboardPage })));
-const AssessmentPage = lazy(() => import('@/modules/assessment/index.js').then((m) => ({ default: m.AssessmentPage })));
-const CandidateTestsPage = lazy(() => import('@/modules/assessment/index.js').then((m) => ({ default: m.CandidateTestsPage })));
-const CandidateTestReportPage = lazy(() => import('@/modules/assessment/index.js').then((m) => ({ default: m.CandidateTestReportPage })));
-const HRDashboardPage = lazy(() => import('@/modules/interviews/index.js').then((m) => ({ default: m.HRDashboardPage })));
-const CandidateDetailsPage = lazy(() => import('@/modules/interviews/index.js').then((m) => ({ default: m.CandidateDetailsPage })));
-const VideoInterviewPage = lazy(() => import('@/modules/interviews/index.js').then((m) => ({ default: m.VideoInterviewPage })));
+const CandidateDashboardPage = lazy(() => import('@/modules/candidates/candidate-dashboard.page.js').then((m) => ({ default: m.CandidateDashboardPage })));
+const AssessmentPage = lazy(() => import('@/modules/assessment/assessment.page.js').then((m) => ({ default: m.AssessmentPage })));
+const CandidateTestsPage = lazy(() => import('@/modules/assessment/candidate-tests.page.js').then((m) => ({ default: m.CandidateTestsPage })));
+const CandidateTestReportPage = lazy(() => import('@/modules/assessment/candidate-test-report.page.js').then((m) => ({ default: m.CandidateTestReportPage })));
+const HRDashboardPage = lazy(() => import('@/modules/interviews/hr-dashboard.page.js').then((m) => ({ default: m.HRDashboardPage })));
+const CandidateDetailsPage = lazy(() => import('@/modules/interviews/candidate-details.page.js').then((m) => ({ default: m.CandidateDetailsPage })));
+const VideoInterviewPage = lazy(() => import('@/modules/interviews/video-interview.page.js').then((m) => ({ default: m.VideoInterviewPage })));
 
 const withSuspense = (element: React.ReactNode) => (
   <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-muted-foreground">Loading workspace...</div>}>
@@ -22,21 +22,11 @@ interface GuardProps {
 }
 
 export const PrivateRoute: React.FC<GuardProps> = ({ children, allowedRoles }) => {
-  const { isAuthenticated, user, isLoading } = useAuth();
+  const { user } = useAuth();
+  const location = useLocation();
 
-  if (isLoading) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-6 h-6 rounded-full border-2 border-primary border-t-transparent animate-spin" />
-          <p className="text-xs text-muted-foreground font-medium">Loading workspace...</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (!isAuthenticated || !user) {
-    return <Navigate to="/login" replace />;
+  if (!user) {
+    return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />;
   }
 
   const userRole = user.role?.toUpperCase();

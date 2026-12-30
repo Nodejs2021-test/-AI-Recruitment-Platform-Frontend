@@ -19,9 +19,10 @@ export const FormInput: React.FC<FormInputProps> = ({
   className = '',
   ...props
 }) => {
+  const errorId = id ? `${id}-error` : undefined;
   return (
     <div className="space-y-2">
-      <Label htmlFor={id}>{label}</Label>
+      {label && <Label htmlFor={id}>{label}</Label>}
       <div className="relative">
         {icon && (
           <div className="absolute left-3 top-3 h-4 w-4 text-muted-foreground animate-fade-in">
@@ -31,11 +32,13 @@ export const FormInput: React.FC<FormInputProps> = ({
         <Input
           id={id}
           className={`${icon ? 'pl-9' : ''} bg-secondary/50 ${className}`}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? errorId : undefined}
           {...register}
           {...props}
         />
       </div>
-      {error && <p className="text-sm font-medium text-destructive">{error}</p>}
+      {error && <p id={errorId} role="alert" className="text-sm font-medium text-destructive">{error}</p>}
     </div>
   );
 };

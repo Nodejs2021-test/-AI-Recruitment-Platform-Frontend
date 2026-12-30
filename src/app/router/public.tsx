@@ -1,11 +1,11 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import { Route, Navigate } from 'react-router-dom';
 
-const JobPortalPage = lazy(() => import('@/modules/jobs/index.js').then((module) => ({ default: module.JobPortalPage })));
-const LoginPage = lazy(() => import('@/modules/auth/index.js').then((module) => ({ default: module.LoginPage })));
-const RegisterPage = lazy(() => import('@/modules/auth/index.js').then((module) => ({ default: module.RegisterPage })));
-const ForgotPasswordPage = lazy(() => import('@/modules/auth/index.js').then((module) => ({ default: module.ForgotPasswordPage })));
-const ResetPasswordPage = lazy(() => import('@/modules/auth/index.js').then((module) => ({ default: module.ResetPasswordPage })));
+const JobPortalPage = lazy(() => import('@/modules/jobs/job-portal.page.js').then((module) => ({ default: module.JobPortalPage })));
+const LoginPage = lazy(() => import('@/modules/auth/login.page.js').then((module) => ({ default: module.LoginPage })));
+const RegisterPage = lazy(() => import('@/modules/auth/register.page.js').then((module) => ({ default: module.RegisterPage })));
+const ForgotPasswordPage = lazy(() => import('@/modules/auth/forgot-password.page.js').then((module) => ({ default: module.ForgotPasswordPage })));
+const ResetPasswordPage = lazy(() => import('@/modules/auth/reset-password.page.js').then((module) => ({ default: module.ResetPasswordPage })));
 
 const withSuspense = (element: ReactNode) => (
   <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-muted-foreground">Loading page...</div>}>

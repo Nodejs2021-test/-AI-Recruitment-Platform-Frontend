@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider.js';
 import { toast } from 'react-toastify';
@@ -12,24 +12,27 @@ import {
 import {
   useGetApplicantsQuery,
   useUpdateStatusMutation,
-} from '@/modules/candidates/index.js';
+} from '@/modules/candidates/candidates.api.js';
 import {
   useGetJobsQuery,
   useCreateJobMutation,
   useUpdateJobMutation,
   useDeleteJobMutation,
   useParseJdMutation,
-} from '@/modules/jobs/index.js';
-import { useGetAdminTestsQuery } from '@/modules/assessment/index.js';
+} from '@/modules/jobs/jobs.api.js';
+import { useGetAdminTestsQuery } from '@/modules/assessment/assessment.api.js';
 import { JobFormModal } from './job-form-modal.component.js';
 import { InterviewReminderModal } from './interview-reminder-modal.component.js';
 import { InterviewRequestActions } from './interview-request-actions.component.js';
-import { formatInterviewStart, formatTimeZone } from './interview-time.js';
+import { formatInterviewStart, formatTimeZone, getInterviewDay, getLocalDateInputValue } from './interview-time.js';
+import { APPLICATION_STATUS_LABELS, getStatusBadgeClass } from '@/utils/statusConfig.js';
+import { useDebouncedValue } from '@/utils/use-debounced-value.js';
 import { Button } from '@/components/ui/Button/index.js';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card/index.js';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Tabs/index.js';
 import { DataTable } from '@/components/ui/DataGrid/index.js';
 import type { ColumnDef } from '@/components/ui/DataGrid/index.js';
+import { Alert, AlertDescription } from '@/components/ui/Alert/index.js';
 import { Badge } from '@/components/ui/Badge/index.js';
 import { Progress } from '@/components/ui/Loader/index.js';
 import { Input } from '@/components/ui/Input/index.js';
@@ -71,21 +74,26 @@ function formatTimeAgo(dateString: string) {
   return `${years} year${years !== 1 ? 's' : ''} ago`;
 }
 
-const statusLabels: Record<string, string> = {
-  APPLIED: 'Applied',
-  CV_ANALYZED: 'CV Analyzed',
-  SKILL_RATED: 'Skill Rated',
-  ASSESSMENT_PENDING: 'Assessment Pending',
-  ASSESSMENT_COMPLETED: 'Assessment Completed',
-  ASSESSMENT_QUALIFIED: 'Assessment Qualified',
-  ASSESSMENT_FAILED: 'Assessment Failed',
-  HR_REVIEW: 'HR Review',
-  SHORTLISTED: 'Shortlisted',
-  REJECTED: 'Rejected',
-  INTERVIEW_SCHEDULED: 'Interview Scheduled',
-  SELECTED: 'Selected',
-  HIRED: 'Hired'
+const EMPTY_JOB_FORM = {
+  title: '',
+  department: 'Engineering',
+  experienceRequired: '3+ years',
+  employmentType: 'Full-time',
+  location: 'Remote',
+  salaryRange: '$80,000 - $110,000',
+  description: '',
+  requiredSkills: '',
+  status: 'OPEN',
 };
+
+const TEST_OUTCOMES: Record<string, { label: string; badge: string }> = {
+  QUALIFIED: { label: 'Qualified', badge: getStatusBadgeClass('QUALIFIED') },
+  REVIEW: { label: 'In Review', badge: getStatusBadgeClass('REVIEW') },
+  FAILED: { label: 'Not Qualified', badge: getStatusBadgeClass('FAILED') },
+};
+
+// Statuses at or beyond shortlisting, where the quick action no longer applies
+const SHORTLISTED_OR_LATER = ['SHORTLISTED', 'INTERVIEW_SCHEDULED', 'SELECTED', 'HIRED'];
 
 export function HRDashboardPage() {
   const { themeMode, user } = useAuth();
@@ -112,34 +120,41 @@ export function HRDashboardPage() {
   const [passFailFilter, setPassFailFilter] = useState('ALL');
   const [minScoreFilter, setMinScoreFilter] = useState('');
 
-  const { data: scheduledInterviews = [] } = useGetScheduledInterviewsQuery();
+  const testTextFilters = useDebouncedValue(
+    useMemo(() => ({ candidateName: candidateFilter, minScore: minScoreFilter }), [candidateFilter, minScoreFilter])
+  );
+
+  const { data: scheduledInterviews = [] } = useGetScheduledInterviewsQuery(undefined, { skip: activeTab !== 'calendar' });
   
   const { data: reminderLogs = [], refetch: refetchReminderLogs } = useGetReminderLogsQuery(selectedInterview?.id || 0, {
     skip: !selectedInterview?.id,
   });
 
-  const { data: metricsData, isLoading: metricsLoading } = useGetDashboardMetricsQuery();
+  const { data: metricsData, isLoading: metricsLoading, isError: metricsFailed, refetch: refetchMetrics } = useGetDashboardMetricsQuery();
   const { data: applicants = [], isLoading: applicantsLoading } = useGetApplicantsQuery();
-  const { data: jobs = [], isLoading: jobsLoading } = useGetJobsQuery({});
-  const { data: auditLogs = [], isLoading: auditLoading } = useGetAuditLogsQuery();
+  const { data: jobs = [], isLoading: jobsLoading } = useGetJobsQuery({}, { skip: !['jobs', 'tests'].includes(activeTab) });
+  const { data: auditLogs = [], isLoading: auditLoading } = useGetAuditLogsQuery(undefined, { skip: activeTab !== 'audit', refetchOnMountOrArgChange: true });
 
   const { data: adminTestsData, isLoading: adminTestsLoading } = useGetAdminTestsQuery({
-    candidateName: candidateFilter,
+    ...testTextFilters,
     jobTitle: jobFilter,
     testStatus: statusFilter,
     passFail: passFailFilter,
-    minScore: minScoreFilter,
-  });
+  }, { skip: activeTab !== 'tests', refetchOnMountOrArgChange: true });
 
-  const adminTestsList = adminTestsData?.tests || [];
+  const adminTestsList = (adminTestsData?.tests || []).map((test: any) => ({ ...test, id: test.applicationId }));
 
   const [sendReminderTrigger, { isLoading: isSendingReminder }] = useSendReminderMutation();
   const sendReminderMutation = {
     mutate: async ({ id, data }: { id: number; data: any }) => {
       try {
-        await sendReminderTrigger({ id, ...data }).unwrap();
+        const result = await sendReminderTrigger({ id, ...data }).unwrap();
         refetchReminderLogs();
-        toast.success('Reminder processed and logged successfully!');
+        if (result.log?.status === 'FAILED') {
+          toast.error('The reminder email could not be sent. Check the email settings, then try again.');
+        } else {
+          toast.success('Reminder sent.');
+        }
       } catch (err: any) {
         toast.error(err.data?.error || 'Failed to process reminder');
       }
@@ -152,6 +167,7 @@ export function HRDashboardPage() {
     mutate: async ({ id, status }: { id: number; status: string }) => {
       try {
         await updateStatusTrigger({ id, status, notes: '' }).unwrap();
+        toast.success(`Status updated: ${APPLICATION_STATUS_LABELS[status] || status}`);
       } catch (err: any) {
         toast.error(err.data?.error || 'Failed to update status');
       }
@@ -175,21 +191,7 @@ export function HRDashboardPage() {
           await createJobTrigger(formattedJobData).unwrap();
         }
         toast.success(editingJob ? 'Job updated successfully' : 'Job created successfully');
-        setJobOpen(false);
-        setEditingJob(null);
-        setJobFormError('');
-        setJobFormFieldErrors({});
-        setJobForm({
-          title: '',
-          department: 'Engineering',
-          experienceRequired: '3+ years',
-          employmentType: 'Full-time',
-          location: 'Remote',
-          salaryRange: '$80,000 - $110,000',
-          description: '',
-          requiredSkills: '',
-          status: 'OPEN',
-        });
+        closeJobForm();
       } catch (err: any) {
         const errorMsg = err.data?.error || 'Failed to save job posting. Please check your inputs.';
         setJobFormError(errorMsg);
@@ -205,6 +207,7 @@ export function HRDashboardPage() {
       try {
         await deleteJobTrigger(id).unwrap();
         toast.success('Job deleted successfully');
+        closeJobForm();
       } catch (err: any) {
         toast.error(err.data?.error || 'Failed to delete job');
       }
@@ -251,11 +254,11 @@ export function HRDashboardPage() {
           location: data.location || '',
           salaryRange: data.salaryRange || '',
           description: data.description || '',
-          requiredSkills: data.requiredSkills || '',
+          requiredSkills: Array.isArray(data.requiredSkills) ? data.requiredSkills.join(', ') : data.requiredSkills || '',
           status: 'OPEN'
         });
         setJdFile(null);
-        setIsJdUploaded(true);
+        setJobFormError('');
         setJobModalTab('manual');
         toast.success('JD parsed successfully. Form auto-filled!');
       } catch (err: any) {
@@ -298,6 +301,17 @@ We look forward to speaking with you!`,
       data: payload,
     });
   };
+
+  const interviewsByDay = useMemo(() => {
+    const byDay: Record<string, any[]> = {};
+    scheduledInterviews.forEach((interview: any) => {
+      (byDay[getInterviewDay(interview)] ??= []).push(interview);
+    });
+    return byDay;
+  }, [scheduledInterviews]);
+  const todayStr = getLocalDateInputValue();
+  const selectedDateStr = getLocalDateInputValue(selectedDate);
+  const agendaInterviews = interviewsByDay[selectedDateStr] || [];
 
   const months = [
     'January', 'February', 'March', 'April', 'May', 'June',
@@ -348,21 +362,10 @@ We look forward to speaking with you!`,
   const [editingJob, setEditingJob] = useState<any | null>(null);
   const [jobFormError, setJobFormError] = useState('');
   const [jobFormFieldErrors, setJobFormFieldErrors] = useState<any>({});
-  const [jobForm, setJobForm] = useState({
-    title: '',
-    department: 'Engineering',
-    experienceRequired: '3+ years',
-    employmentType: 'Full-time',
-    location: 'Remote',
-    salaryRange: '$80,000 - $110,000',
-    description: '',
-    requiredSkills: '',
-    status: 'OPEN',
-  });
+  const [jobForm, setJobForm] = useState(EMPTY_JOB_FORM);
 
   const [jdFile, setJdFile] = useState<File | null>(null);
   const [jobModalTab, setJobModalTab] = useState('manual');
-  const [isJdUploaded, setIsJdUploaded] = useState(false);
 
   const [statusToggleJob, setStatusToggleJob] = useState<any | null>(null);
   const [isStatusToggleOpen, setIsStatusToggleOpen] = useState(false);
@@ -372,10 +375,28 @@ We look forward to speaking with you!`,
     setIsStatusToggleOpen(true);
   };
 
-  const handleEditJobClick = (job: any) => {
-    setEditingJob(job);
+  const resetJobForm = () => {
+    setEditingJob(null);
+    setJobForm(EMPTY_JOB_FORM);
     setJobFormError('');
     setJobFormFieldErrors({});
+    setJobModalTab('manual');
+    setJdFile(null);
+  };
+
+  const closeJobForm = () => {
+    setJobOpen(false);
+    resetJobForm();
+  };
+
+  const handleNewJobClick = () => {
+    resetJobForm();
+    setJobOpen(true);
+  };
+
+  const handleEditJobClick = (job: any) => {
+    resetJobForm();
+    setEditingJob(job);
     setJobForm({
       title: job.title,
       department: job.department,
@@ -384,7 +405,7 @@ We look forward to speaking with you!`,
       location: job.location,
       salaryRange: job.salaryRange,
       description: job.description,
-      requiredSkills: Array.isArray(job.requiredSkills) ? job.requiredSkills.join(', ') : job.requiredSkills,
+      requiredSkills: Array.isArray(job.requiredSkills) ? job.requiredSkills.join(', ') : job.requiredSkills || '',
       status: job.status,
     });
     setJobOpen(true);
@@ -394,79 +415,29 @@ We look forward to speaking with you!`,
     setJobFormError('');
     setJobFormFieldErrors({});
 
-    if (jobModalTab === 'ai') {
-      if (!isJdUploaded) {
-        setJobFormError('Please upload a Job Description (JD) first.');
-        return;
-      }
-      const errors: string[] = [];
-      
-      if (!jobForm.title.trim()) {
-        errors.push('Job Title is missing');
-      } else {
-        if (jobForm.title.length < 5) errors.push('Job Title must be at least 5 characters');
-        if (jobForm.title.length > 100) errors.push('Job Title must be less than 100 characters');
-      }
+    const errors: any = {};
+    if (!jobForm.title.trim()) errors.title = 'Job title is required';
+    else if (jobForm.title.length < 5) errors.title = 'Must be at least 5 characters';
+    else if (jobForm.title.length > 100) errors.title = 'Must be less than 100 characters';
 
-      if (!jobForm.department.trim()) {
-        errors.push('Department is missing');
-      }
+    if (!jobForm.department.trim()) errors.department = 'Department is required';
+    if (!jobForm.location.trim()) errors.location = 'Location is required';
+    if (!jobForm.experienceRequired.trim()) errors.experienceRequired = 'Experience is required';
 
-      if (!jobForm.location.trim()) {
-        errors.push('Location is missing');
-      }
+    if (!jobForm.salaryRange.trim()) errors.salaryRange = 'Salary range is required';
+    else if (jobForm.salaryRange.trim().length < 2) {
+      errors.salaryRange = 'Invalid salary format';
+    }
 
-      if (!jobForm.experienceRequired.trim()) {
-        errors.push('Experience Required is missing');
-      }
+    if (!jobForm.description.trim()) errors.description = 'Description is required';
+    else if (jobForm.description.length < 20) errors.description = 'Description must be at least 20 characters';
 
-      if (!jobForm.salaryRange.trim()) {
-        errors.push('Salary Range is missing');
-      } else if (jobForm.salaryRange.trim().length < 2) {
-        errors.push('Salary Range format is invalid');
-      }
+    if (!jobForm.requiredSkills.trim()) errors.requiredSkills = 'Required skills are needed';
+    else if (jobForm.requiredSkills.split(',').filter((skill) => skill.trim()).length < 2) errors.requiredSkills = 'Provide at least 2 skills';
 
-      if (!jobForm.description.trim()) {
-        errors.push('Job Description is missing');
-      } else if (jobForm.description.length < 20) {
-        errors.push('Job Description must be at least 20 characters');
-      }
-
-      if (!jobForm.requiredSkills.trim()) {
-        errors.push('Required Skills are missing');
-      } else if (jobForm.requiredSkills.split(',').length < 2) {
-        errors.push('Required Skills must contain at least 2 skills');
-      }
-
-      if (errors.length > 0) {
-        setJobFormError(`Cannot publish role. Please resolve the following issues:\n${errors.map(err => `• ${err}`).join('\n')}`);
-        return;
-      }
-    } else {
-      const errors: any = {};
-      if (!jobForm.title.trim()) errors.title = 'Job title is required';
-      else if (jobForm.title.length < 5) errors.title = 'Must be at least 5 characters';
-      else if (jobForm.title.length > 100) errors.title = 'Must be less than 100 characters';
-
-      if (!jobForm.department.trim()) errors.department = 'Department is required';
-      if (!jobForm.location.trim()) errors.location = 'Location is required';
-      if (!jobForm.experienceRequired.trim()) errors.experienceRequired = 'Experience is required';
-
-      if (!jobForm.salaryRange.trim()) errors.salaryRange = 'Salary range is required';
-      else if (jobForm.salaryRange.trim().length < 2) {
-        errors.salaryRange = 'Invalid salary format';
-      }
-
-      if (!jobForm.description.trim()) errors.description = 'Description is required';
-      else if (jobForm.description.length < 20) errors.description = 'Description must be at least 20 characters';
-
-      if (!jobForm.requiredSkills.trim()) errors.requiredSkills = 'Required skills are needed';
-      else if (jobForm.requiredSkills.split(',').length < 2) errors.requiredSkills = 'Provide at least 2 skills';
-
-      if (Object.keys(errors).length > 0) {
-        setJobFormFieldErrors(errors);
-        return;
-      }
+    if (Object.keys(errors).length > 0) {
+      setJobFormFieldErrors(errors);
+      return;
     }
 
     saveJobMutation.mutate(jobForm);
@@ -489,10 +460,10 @@ We look forward to speaking with you!`,
       className: 'font-medium'
     },
     {
-      header: 'AI Match',
+      header: 'Test Score',
       key: 'score',
-      render: (app: any) => app.score ? (
-        <Badge variant="secondary" className="bg-indigo-500/10 text-indigo-500 hover:bg-indigo-500/20">{app.score}%</Badge>
+      render: (app: any) => app.score !== null && app.score !== undefined ? (
+        <Badge variant="secondary" className="tabular-nums">{app.score}%</Badge>
       ) : (
         <span className="text-xs font-bold text-muted-foreground">Pending</span>
       )
@@ -502,9 +473,7 @@ We look forward to speaking with you!`,
       key: 'recommendation',
       render: (app: any) => app.recommendation ? (
         <Badge variant="outline" className={`
-          ${app.recommendation === 'SHORTLIST' ? 'bg-green-500/10 text-green-500 border-green-500/20' : 
-            app.recommendation === 'REVIEW' ? 'bg-orange-500/10 text-orange-500 border-orange-500/20' : 
-            'bg-red-500/10 text-red-500 border-red-500/20'}
+          ${getStatusBadgeClass(({ SHORTLIST: 'QUALIFIED', REVIEW: 'REVIEW' } as Record<string, string>)[app.recommendation] || 'FAILED')}
         `}>
           {app.recommendation}
         </Badge>
@@ -516,7 +485,7 @@ We look forward to speaking with you!`,
       header: 'Status',
       key: 'status',
       render: (app: any) => (
-        <Badge variant="outline">{app.status.replace(/_/g, ' ')}</Badge>
+        <Badge variant="outline" className={getStatusBadgeClass(app.status)}>{APPLICATION_STATUS_LABELS[app.status] || app.status.replace(/_/g, ' ')}</Badge>
       )
     },
     {
@@ -532,7 +501,9 @@ We look forward to speaking with you!`,
             size="icon" 
             variant="outline" 
             className="h-9 w-9 text-green-500 border-green-500/20 bg-green-500/10 hover:bg-green-500/20 hover:text-green-600"
-            disabled={app.status === 'SHORTLISTED'}
+            aria-label={`Shortlist ${app.name}`}
+            title="Shortlist"
+            disabled={isUpdatingStatus || SHORTLISTED_OR_LATER.includes(app.status)}
             onClick={() => updateStatusMutation.mutate({ id: app.id, status: 'SHORTLISTED' })}
           >
             <CheckCircle2 className="h-4 w-4" />
@@ -541,8 +512,14 @@ We look forward to speaking with you!`,
             size="icon" 
             variant="outline" 
             className="h-9 w-9 text-red-500 border-red-500/20 bg-red-500/10 hover:bg-red-500/20 hover:text-red-600"
-            disabled={app.status === 'REJECTED'}
-            onClick={() => updateStatusMutation.mutate({ id: app.id, status: 'REJECTED' })}
+            aria-label={`Reject ${app.name}`}
+            title="Reject"
+            disabled={isUpdatingStatus || app.status === 'REJECTED'}
+            onClick={() => {
+              if (window.confirm(`Reject ${app.name} for ${app.appliedJob}? They will be notified by email.`)) {
+                updateStatusMutation.mutate({ id: app.id, status: 'REJECTED' });
+              }
+            }}
           >
             <XCircle className="h-4 w-4" />
           </Button>
@@ -578,8 +555,8 @@ We look forward to speaking with you!`,
       header: 'Pass/Fail',
       key: 'passFail',
       render: (t: any) => (
-        <Badge className={t.passFail === 'QUALIFIED' ? 'bg-green-500/15 text-green-600 border-green-500/30' : 'bg-red-500/15 text-red-600 border-red-500/30'}>
-          {t.passFail}
+        <Badge variant="outline" className={TEST_OUTCOMES[t.passFail]?.badge}>
+          {TEST_OUTCOMES[t.passFail]?.label || t.passFail}
         </Badge>
       )
     },
@@ -587,7 +564,7 @@ We look forward to speaking with you!`,
       header: 'Status',
       key: 'testStatus',
       render: (t: any) => (
-        <Badge variant="outline">{t.testStatus.replace(/_/g, ' ')}</Badge>
+        <Badge variant="outline">{APPLICATION_STATUS_LABELS[t.testStatus] || t.testStatus.replace(/_/g, ' ')}</Badge>
       )
     },
     {
@@ -613,12 +590,13 @@ We look forward to speaking with you!`,
       key: 'title',
       render: (job: any) => (
         <div>
-          <div 
-            className="font-bold text-primary cursor-pointer hover:underline"
+          <button
+            type="button"
+            className="font-bold text-primary text-left cursor-pointer hover:underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => handleEditJobClick(job)}
           >
             {job.title}
-          </div>
+          </button>
           <div className="text-xs text-muted-foreground font-medium">{job.experienceRequired}</div>
         </div>
       )
@@ -655,7 +633,8 @@ We look forward to speaking with you!`,
         <div className="flex items-center gap-2">
           <Switch 
             checked={job.status === 'OPEN'} 
-            onCheckedChange={() => handleStatusToggleClick(job)} 
+            onCheckedChange={() => handleStatusToggleClick(job)}
+            aria-label={`Accept applications for ${job.title}`}
           />
           <span className="text-xs font-medium text-muted-foreground">{job.status === 'OPEN' ? 'Active' : 'Inactive'}</span>
         </div>
@@ -741,6 +720,14 @@ We look forward to speaking with you!`,
     >
       <div>
         {metricsLoading && <Progress value={33} className="h-1 mb-6" />}
+        {metricsFailed && !metricsData && (
+          <Alert variant="destructive" className="mb-6">
+            <AlertDescription className="flex flex-wrap items-center gap-3">
+              We could not load the dashboard figures.
+              <Button size="sm" variant="outline" onClick={() => refetchMetrics()}>Try again</Button>
+            </AlertDescription>
+          </Alert>
+        )}
         {metricsData && (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 mb-6">
             {[
@@ -807,6 +794,7 @@ We look forward to speaking with you!`,
                   <div className="relative">
                     <Search className="w-4 h-4 absolute left-3 top-3 text-muted-foreground" />
                     <Input
+                      aria-label="Candidate name or email"
                       placeholder="Candidate Name / Email"
                       value={candidateFilter}
                       onChange={(e) => setCandidateFilter(e.target.value)}
@@ -815,37 +803,41 @@ We look forward to speaking with you!`,
                   </div>
 
                   <Select value={jobFilter} onValueChange={setJobFilter}>
-                    <SelectTrigger className="text-xs"><SelectValue placeholder="Filter by Job" /></SelectTrigger>
+                    <SelectTrigger className="text-xs" aria-label="Job"><SelectValue placeholder="Filter by Job" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="ALL">All Jobs</SelectItem>
-                      {jobs.map((j: any) => (
-                        <SelectItem key={j.id} value={j.title}>{j.title}</SelectItem>
+                      {[...new Set<string>(jobs.map((j: any) => j.title))].map((title) => (
+                        <SelectItem key={title} value={title}>{title}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
 
                   <Select value={passFailFilter} onValueChange={setPassFailFilter}>
-                    <SelectTrigger className="text-xs"><SelectValue placeholder="Pass / Fail" /></SelectTrigger>
+                    <SelectTrigger className="text-xs" aria-label="Outcome"><SelectValue placeholder="Pass / Fail" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="ALL">All Outcomes</SelectItem>
-                      <SelectItem value="QUALIFIED">Qualified</SelectItem>
-                      <SelectItem value="FAILED">Failed</SelectItem>
+                      {Object.entries(TEST_OUTCOMES).map(([value, outcome]) => (
+                        <SelectItem key={value} value={value}>{outcome.label}</SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
 
                   <Select value={statusFilter} onValueChange={setStatusFilter}>
-                    <SelectTrigger className="text-xs"><SelectValue placeholder="Test Status" /></SelectTrigger>
+                    <SelectTrigger className="text-xs" aria-label="Application status"><SelectValue placeholder="Test Status" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="ALL">All Statuses</SelectItem>
-                      <SelectItem value="ASSESSMENT_COMPLETED">Completed</SelectItem>
-                      <SelectItem value="ASSESSMENT_QUALIFIED">Qualified</SelectItem>
-                      <SelectItem value="ASSESSMENT_FAILED">Failed</SelectItem>
+                      {['ASSESSMENT_QUALIFIED', 'HR_REVIEW', ...SHORTLISTED_OR_LATER, 'REJECTED'].map((status) => (
+                        <SelectItem key={status} value={status}>{APPLICATION_STATUS_LABELS[status]}</SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
 
                   <Input
+                    aria-label="Minimum score in percent"
                     placeholder="Min Score % (e.g. 70)"
                     type="number"
+                    min={0}
+                    max={100}
                     value={minScoreFilter}
                     onChange={(e) => setMinScoreFilter(e.target.value)}
                     className="text-xs"
@@ -874,13 +866,13 @@ We look forward to speaking with you!`,
               </div>
 
               <div className="flex items-center gap-3 bg-card border px-3 py-1.5 rounded-xl shadow-sm">
-                <Button variant="ghost" size="icon" onClick={handlePrevMonth} className="h-8 w-8">
+                <Button variant="ghost" size="icon" onClick={handlePrevMonth} className="h-10 w-10" aria-label="Previous month">
                   <ChevronLeft className="h-4 w-4" />
                 </Button>
                 <span className="font-extrabold text-sm min-w-[120px] text-center">
                   {months[month]} {year}
                 </span>
-                <Button variant="ghost" size="icon" onClick={handleNextMonth} className="h-8 w-8">
+                <Button variant="ghost" size="icon" onClick={handleNextMonth} className="h-10 w-10" aria-label="Next month">
                   <ChevronRight className="h-4 w-4" />
                 </Button>
               </div>
@@ -900,47 +892,31 @@ We look forward to speaking with you!`,
 
                     <div className="grid grid-cols-7 divide-x divide-y border-b bg-card">
                       {dayCells.map((cell, idx) => {
-                        const formatLocalDateStr = (d: Date | string): string => {
-                          if (!d) return '';
-                          if (typeof d === 'string') {
-                            if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
-                            if (d.includes('T')) return d.split('T')[0];
-                          }
-                          const dateObj = typeof d === 'string' ? new Date(d) : d;
-                          if (isNaN(dateObj.getTime())) return '';
-                          const y = dateObj.getFullYear();
-                          const m = String(dateObj.getMonth() + 1).padStart(2, '0');
-                          const day = String(dateObj.getDate()).padStart(2, '0');
-                          return `${y}-${m}-${day}`;
-                        };
-
-                        const dateStr = formatLocalDateStr(cell.date);
-                        const selectedDateStr = formatLocalDateStr(selectedDate);
-                        const dayInterviews = scheduledInterviews.filter((i: any) => {
-                          if (!i.date) return false;
-                          const iDateStr = formatLocalDateStr(i.date);
-                          return iDateStr === dateStr;
-                        });
-
-                        const isToday = formatLocalDateStr(new Date()) === formatLocalDateStr(cell.date);
-                        const isSelected = selectedDateStr === dateStr;
+                        const dateStr = getLocalDateInputValue(cell.date);
+                        const dayInterviews = interviewsByDay[dateStr] || [];
+                        const isToday = dateStr === todayStr;
+                        const isSelected = dateStr === selectedDateStr;
 
                         return (
                           <div 
                             key={idx} 
                             onClick={() => setSelectedDate(cell.date)}
-                            className={`min-h-[110px] p-2 transition-colors flex flex-col justify-between cursor-pointer border-r border-b ${
+                            className={`min-h-[72px] sm:min-h-[110px] p-1 sm:p-2 transition-colors flex flex-col justify-between cursor-pointer border-r border-b ${
                               !cell.isCurrentMonth ? 'bg-muted/10 opacity-40' : 'hover:bg-muted/5'
                             } ${
                               isSelected ? 'bg-primary/5 ring-1 ring-primary/30' : ''
                             }`}
                           >
                             <div className="flex justify-between items-center mb-1">
-                              <span className={`text-xs font-bold w-6 h-6 rounded-full flex items-center justify-center ${
+                              <button
+                                type="button"
+                                aria-label={`${cell.date.toLocaleDateString(undefined, { dateStyle: 'long' })}, ${dayInterviews.length} interviews`}
+                                aria-pressed={isSelected}
+                                className={`text-xs font-bold w-6 h-6 rounded-full flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                                 isToday ? 'bg-primary text-primary-foreground font-black shadow-sm' : 'text-foreground'
                               }`}>
                                 {cell.day}
-                              </span>
+                              </button>
                               {dayInterviews.length > 0 && (
                                 <span className="text-[10px] font-black bg-primary/10 text-primary px-1.5 py-0.5 rounded-full">
                                   {dayInterviews.length}
@@ -980,7 +956,7 @@ We look forward to speaking with you!`,
                                       e.stopPropagation();
                                       handleInterviewClick(interview);
                                     }}
-                                    className={`p-1 rounded border cursor-pointer transition-all duration-200 text-left text-[9px] font-bold leading-tight truncate ${statusColor}`}
+                                    className={`p-1 rounded border cursor-pointer transition-all duration-200 text-left text-[11px] font-semibold leading-tight truncate ${statusColor}`}
                                   >
                                     {interview.application?.candidate?.user?.fullName || 'Candidate'}
                                     <span className="ml-1 font-normal opacity-75">
@@ -1002,54 +978,21 @@ We look forward to speaking with you!`,
               <div className="lg:col-span-5 space-y-4">
                 <Card className="h-full flex flex-col">
                   <CardHeader className="border-b pb-4">
-                    <CardTitle className="text-lg font-black flex items-center justify-between">
+                    <CardTitle className="text-lg font-black flex flex-wrap gap-2 items-center justify-between">
                       <span className="flex items-center gap-2">
-                        <Calendar className="w-5 h-5 text-primary animate-pulse" />
-                        {(() => {
-                          const formatDateLabel = (d: Date): string => {
-                            const y = d.getFullYear();
-                            const m = String(d.getMonth() + 1).padStart(2, '0');
-                            const day = String(d.getDate()).padStart(2, '0');
-                            return `${y}-${m}-${day}`;
-                          };
-                          const todayStr = formatDateLabel(new Date());
-                          const selectedStr = formatDateLabel(selectedDate);
-                          return todayStr === selectedStr 
-                            ? "Today's Agenda" 
-                            : `Agenda: ${selectedDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
-                        })()}
+                        <Calendar className="w-5 h-5 text-primary" />
+                        {selectedDateStr === todayStr
+                          ? "Today's Agenda"
+                          : `Agenda: ${selectedDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`}
                       </span>
                       <Badge variant="secondary" className="font-extrabold">
-                        {(() => {
-                          const formatLocalDateStr = (d: Date | string): string => {
-                            if (!d) return '';
-                            const dateObj = typeof d === 'string' ? new Date(d) : d;
-                            const y = dateObj.getFullYear();
-                            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
-                            const day = String(dateObj.getDate()).padStart(2, '0');
-                            return `${y}-${m}-${day}`;
-                          };
-                          const dateStr = formatLocalDateStr(selectedDate);
-                          const count = scheduledInterviews.filter((i: any) => i.date && formatLocalDateStr(i.date) === dateStr).length;
-                          return `${count} Interview${count !== 1 ? 's' : ''}`;
-                        })()}
+                        {`${agendaInterviews.length} Interview${agendaInterviews.length !== 1 ? 's' : ''}`}
                       </Badge>
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="flex-1 p-4 overflow-y-auto max-h-[500px] space-y-4">
                     {(() => {
-                      const formatLocalDateStr = (d: Date | string): string => {
-                        if (!d) return '';
-                        const dateObj = typeof d === 'string' ? new Date(d) : d;
-                        const y = dateObj.getFullYear();
-                        const m = String(dateObj.getMonth() + 1).padStart(2, '0');
-                        const day = String(dateObj.getDate()).padStart(2, '0');
-                        return `${y}-${m}-${day}`;
-                      };
-                      const dateStr = formatLocalDateStr(selectedDate);
-                      const dayInterviews = scheduledInterviews.filter((i: any) => i.date && formatLocalDateStr(i.date) === dateStr);
-
-                      if (dayInterviews.length === 0) {
+                      if (agendaInterviews.length === 0) {
                         return (
                           <div className="h-64 flex flex-col items-center justify-center text-center text-muted-foreground p-6 border-2 border-dashed border-muted/50 rounded-xl">
                             <Calendar className="w-8 h-8 opacity-20 mb-2" />
@@ -1059,7 +1002,7 @@ We look forward to speaking with you!`,
                         );
                       }
 
-                      return dayInterviews.map((interview: any) => {
+                      return agendaInterviews.map((interview: any) => {
                         // Check if there are other rounds for this candidate's application
                         const otherRounds = scheduledInterviews.filter((i: any) => 
                           i.application?.candidate?.user?.email === interview.application?.candidate?.user?.email && i.id !== interview.id
@@ -1104,10 +1047,9 @@ We look forward to speaking with you!`,
                         }
 
                         return (
-                          <Card 
-                            key={interview.id} 
-                            onClick={() => handleInterviewClick(interview)}
-                            className="border border-border bg-muted/10 hover:bg-muted/30 cursor-pointer transition-all duration-200 p-4 rounded-xl space-y-3 shadow-xs"
+                          <Card
+                            key={interview.id}
+                            className="border border-border bg-muted/10 p-4 rounded-xl space-y-3 shadow-xs"
                           >
                             <div className="flex justify-between items-start">
                               <div>
@@ -1138,14 +1080,16 @@ We look forward to speaking with you!`,
                               </div>
                             </div>
 
+                            <Button size="sm" variant="outline" className="h-9" onClick={() => handleInterviewClick(interview)}>
+                              {interview.evaluationReport ? 'View details and AI report' : 'View details'}
+                            </Button>
+
                             {interview.availabilityNote && (
                               <p className="text-xs text-orange-700 dark:text-orange-300">
                                 {interview.availabilityNote}
                               </p>
                             )}
-                            <div onClick={(event) => event.stopPropagation()}>
-                              <InterviewRequestActions interview={interview} user={user} />
-                            </div>
+                            <InterviewRequestActions interview={interview} user={user} />
 
                             {/* Candidate Multi-Round History Checklist */}
                             {otherRounds.length > 0 && (
@@ -1198,8 +1142,8 @@ We look forward to speaking with you!`,
 
           <TabsContent value="jobs" className="mt-0 space-y-4">
             <div className="flex justify-between items-center mb-4">
-              <h2 className="text-2xl font-bold tracking-tight">Active Job Postings</h2>
-              <Button onClick={() => { setJobFormError(''); setJobFormFieldErrors({}); setJobOpen(true); }} className="font-bold">
+              <h2 className="text-2xl font-bold tracking-tight">Job Postings</h2>
+              <Button onClick={handleNewJobClick} className="font-bold">
                 <Plus className="w-4 h-4 mr-2" /> New Posting
               </Button>
             </div>
@@ -1210,7 +1154,7 @@ We look forward to speaking with you!`,
                   columns={jobColumns}
                   data={jobs}
                   isLoading={jobsLoading}
-                  emptyMessage="No active job postings found."
+                  emptyMessage="No job postings found."
                 />
               </CardContent>
             </Card>
@@ -1229,7 +1173,7 @@ We look forward to speaking with you!`,
                         <Pie
                           data={metricsData.statusDistribution.map((item: any) => ({
                             ...item,
-                            status: statusLabels[item.status] || item.status.replace(/_/g, ' ')
+                            status: APPLICATION_STATUS_LABELS[item.status] || item.status.replace(/_/g, ' ')
                           }))}
                           dataKey="count"
                           nameKey="status"
@@ -1267,7 +1211,7 @@ We look forward to speaking with you!`,
                   <CardTitle>AI Assessment Scores</CardTitle>
                 </CardHeader>
                 <CardContent className="flex-1 min-h-0 pb-6">
-                  {applicants.length > 0 ? (
+                  {applicants.some((a: any) => a.score !== null) ? (
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart
                         data={applicants
@@ -1283,7 +1227,7 @@ We look forward to speaking with you!`,
                             borderRadius: 12, border: '1px solid #27272a'
                           }}
                         />
-                        <Bar dataKey="score" fill={themeMode === 'dark' ? '#ffffff' : '#000000'} radius={[6, 6, 0, 0]} />
+                        <Bar dataKey="score" fill={CHART_COLORS[0]} radius={[6, 6, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   ) : (
@@ -1319,7 +1263,7 @@ We look forward to speaking with you!`,
 
       <JobFormModal
         jobOpen={jobOpen}
-        onJobOpenChange={setJobOpen}
+        onJobOpenChange={(open) => (open ? setJobOpen(true) : closeJobForm())}
         editingJob={editingJob}
         jobFormError={jobFormError}
         setJobFormError={setJobFormError}

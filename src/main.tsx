@@ -5,7 +5,7 @@ import App from './App.tsx';
 
 // Programmatically set favicon and document title using pure React/JS
 if (typeof document !== 'undefined') {
-  document.title = 'RecruitAI - AI Recruitment & Talent Evaluation Platform';
+  document.title = 'HireDesk - AI Recruitment & Talent Evaluation Platform';
   let faviconLink: HTMLLinkElement | null = document.querySelector("link[rel*='icon']");
   if (!faviconLink) {
     faviconLink = document.createElement('link');

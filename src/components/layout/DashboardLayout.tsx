@@ -59,9 +59,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     setMobileOpen(false);
   };
 
-  const handleLogout = async () => {
-    await logout();
-    navigate('/login');
+  const handleLogout = () => {
+    logout();
+    navigate('/login', { replace: true });
   };
 
   const renderSidebarContent = (isMobile = false) => (
@@ -69,14 +69,15 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       <div className="h-16 px-4 flex items-center justify-between border-b shrink-0">
         <BrandLogo compact={!isMobile && collapsed} onClick={() => navigate('/')} />
         {isMobile ? (
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setMobileOpen(false)}>
+          <Button variant="ghost" size="icon" className="h-10 w-10" onClick={() => setMobileOpen(false)} aria-label="Close menu">
             <X className="w-4 h-4" />
           </Button>
         ) : (
           <Button
             variant="ghost"
             size="icon"
-            className="h-7 w-7 text-muted-foreground hover:text-foreground hidden lg:inline-flex"
+            className="h-8 w-8 text-muted-foreground hover:text-foreground hidden lg:inline-flex"
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             onClick={() => setCollapsed((c) => !c)}
             title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
@@ -94,6 +95,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               type="button"
               onClick={() => handleNavClick(item)}
               title={!isMobile && collapsed ? item.label : undefined}
+              aria-label={item.label}
+              aria-current={isActive ? 'page' : undefined}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors cursor-pointer ${
                 isActive
                   ? 'bg-primary/10 text-primary'
@@ -124,6 +127,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               type="button"
               onClick={() => handleNavClick(item)}
               title={!isMobile && collapsed ? item.label : undefined}
+              aria-label={item.label}
               className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer ${
                 !isMobile && collapsed ? 'justify-center' : ''
               }`}
@@ -136,7 +140,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       )}
 
       <div className="p-3 border-t shrink-0">
-        <div className={`flex items-center gap-2.5 ${!isMobile && collapsed ? 'justify-center' : ''}`}>
+        <div className={`flex items-center gap-2.5 ${!isMobile && collapsed ? 'flex-col' : ''}`}>
           <Avatar className="w-8 h-8 border shrink-0">
             <AvatarFallback className="text-xs font-semibold bg-muted text-foreground">
               {initials}
@@ -150,17 +154,16 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               </p>
             </div>
           )}
-          {(isMobile || !collapsed) && (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7 text-muted-foreground hover:text-destructive shrink-0"
-              onClick={handleLogout}
-              title="Sign out"
-            >
-              <LogOut className="w-4 h-4" />
-            </Button>
-          )}
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-9 w-9 text-muted-foreground hover:text-destructive shrink-0"
+            onClick={handleLogout}
+            title="Sign out"
+            aria-label="Sign out"
+          >
+            <LogOut className="w-4 h-4" />
+          </Button>
         </div>
       </div>
     </div>
@@ -203,7 +206,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8 lg:hidden shrink-0"
+              className="h-10 w-10 lg:hidden shrink-0"
+              aria-label="Open menu"
               onClick={() => setMobileOpen(true)}
             >
               <Menu className="w-4 h-4" />
@@ -216,7 +220,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
           <div className="flex items-center gap-2 shrink-0">
             {headerActions}
-            <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" onClick={toggleTheme} title="Toggle theme">
+            <Button variant="ghost" size="icon" className="h-10 w-10 text-muted-foreground" onClick={toggleTheme} title="Toggle theme" aria-label="Toggle theme">
               {themeMode === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </Button>
           </div>

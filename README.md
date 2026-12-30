@@ -18,7 +18,9 @@ Node.js 18+ and npm installed.
 The `.env` file is pre-configured with:
 ```env
 VITE_BACKEND_URL=http://localhost:8001
+VITE_PREMIUM_UPGRADE_ENABLED=false
 ```
+Keep `VITE_PREMIUM_UPGRADE_ENABLED` in step with the backend's `PREMIUM_SELF_UPGRADE_ENABLED`.
 
 ### 3. Start Development Server
 ```bash
@@ -31,3 +33,9 @@ The application will launch at `http://localhost:5174/`.
 npm run build
 ```
 Build output is generated into the `dist/` directory.
+
+### 5. Run the Tests
+```bash
+npm test
+```
+If npm reports `Cannot find module` because the project path contains `&`, run `node scripts/fix-bins.js` once.

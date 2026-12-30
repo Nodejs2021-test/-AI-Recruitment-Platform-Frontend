@@ -45,34 +45,20 @@ export function AssessmentPage() {
   const [finished, setFinished] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const [_results, setResults] = useState<{
-    finalScore: number;
-    recommendation: 'SHORTLIST' | 'REVIEW' | 'REJECT';
-    skillScores: Record<string, number>;
-  } | null>(null);
+  const [totalQuestions, setTotalQuestions] = useState(0);
+  // Answers that have not reached the server yet
+  const [unsavedAnswers, setUnsavedAnswers] = useState<Record<number, string>>({});
+  const [retrying, setRetrying] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const latestAnswersRef = useRef<Record<number, string>>({});
 
   const [durationMinutes, setDurationMinutes] = useState<number>(15);
   const [timeLeft, setTimeLeft] = useState<number>(15 * 60);
 
   const [logicalTimer, setLogicalTimer] = useState<number>(120);
 
-  const [isStarted, setIsStarted] = useState(false);
-  
-  const isStartedRef = useRef(false);
   const finishedRef = useRef(false);
   const submittingRef = useRef(false);
-
-  useEffect(() => {
-    isStartedRef.current = isStarted;
-  }, [isStarted]);
-
-  useEffect(() => {
-    finishedRef.current = finished;
-  }, [finished]);
-
-  useEffect(() => {
-    submittingRef.current = submitting;
-  }, [submitting]);
 
   const [startAssessment] = useStartAssessmentMutation();
   const [saveAnswer] = useSaveAnswerMutation();
@@ -97,6 +83,7 @@ export function AssessmentPage() {
         setQuestions(data.questions || []);
         setStartTime(data.startTime);
         setAssessmentId(data.assessmentId);
+        setTotalQuestions(data.totalQuestions ?? (data.questions || []).length);
         if (data.durationMinutes) {
           setDurationMinutes(data.durationMinutes);
           setTimeLeft(data.durationMinutes * 60);
@@ -108,13 +95,12 @@ export function AssessmentPage() {
           ansObj[a.questionId] = a.selectedOption;
         });
         setAnswers(ansObj);
+        latestAnswersRef.current = ansObj;
 
         setLoading(false);
-        setIsStarted(true);
         toast.success('Your assessment has started. Please answer all questions carefully.');
       } catch (err: any) {
         console.error(err);
-        toast.error('Unable to generate assessment at this time. Please try again later.');
         setErrorMsg(err.data?.error || err.error || 'Failed to load assessment. Verify you are logged in.');
         setLoading(false);
       }
@@ -123,9 +109,9 @@ export function AssessmentPage() {
     fetchExam();
   }, [applicationId]);
 
-  // BACKGROUND PREFETCH EFFECT FOR QUESTIONS 2 TO 10
+  // Load the remaining questions while the candidate answers the first ones
   useEffect(() => {
-    if (!assessmentId || finished || questions.length >= 10) return;
+    if (!assessmentId || finished || questions.length >= totalQuestions) return;
 
     const interval = setInterval(async () => {
       try {
@@ -133,17 +119,17 @@ export function AssessmentPage() {
         if (res && res.questions && res.questions.length > questions.length) {
           setQuestions(res.questions);
         }
-        if (res?.questions?.length >= 10) {
-          clearInterval(interval);
-        }
       } catch (e) {
         console.error('Background question prefetch error:', e);
       }
     }, 2000);
 
     return () => clearInterval(interval);
-  }, [assessmentId, finished, questions.length, getAssessmentQuestions]);
+  }, [assessmentId, finished, questions.length, totalQuestions, getAssessmentQuestions]);
 
+
+  const autoSubmitRef = useRef<() => void>(() => {});
+  useEffect(() => { autoSubmitRef.current = handleAutoSubmit; });
 
   // Overall Exam Timer
   useEffect(() => {
@@ -157,7 +143,7 @@ export function AssessmentPage() {
       if (remaining <= 0) {
         setTimeLeft(0);
         clearInterval(timerInterval);
-        handleAutoSubmit();
+        autoSubmitRef.current();
       } else {
         setTimeLeft(remaining);
       }
@@ -166,9 +152,10 @@ export function AssessmentPage() {
     return () => clearInterval(timerInterval);
   }, [loading, finished, startTime, durationMinutes]);
 
-  // Dedicated Logical Question Timer
+  // Dedicated Logical Question Timer. Only a different question restarts it, not newly loaded ones.
+  const currentQuestionId = questions[currentIndex]?.id;
   useEffect(() => {
-    const currentQ = questions[currentIndex];
+    const currentQ = questions.find((question) => question.id === currentQuestionId);
     if (!currentQ || !(currentQ.isLogical || currentQ.requiresWhiteboard)) return;
 
     setLogicalTimer(currentQ.timeLimitSeconds || 120);
@@ -183,27 +170,38 @@ export function AssessmentPage() {
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [currentIndex, questions]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentQuestionId]);
 
-  const handleSelectOption = async (option: string) => {
-    if (!questions[currentIndex]) return;
-    const questionId = questions[currentIndex].id;
-    
-    setAnswers(prev => ({
-      ...prev,
-      [questionId]: option,
-    }));
-
+  const persistAnswer = async (questionId: number, option: string) => {
     try {
-      await saveAnswer({
-        assessmentId: assessmentId!,
-        questionId,
-        selectedOption: option,
-        timeSpent: 0,
-      }).unwrap();
-    } catch (err) {
-      console.warn('Autosave failed:', err);
+      await saveAnswer({ assessmentId: assessmentId!, questionId, selectedOption: option, timeSpent: 0 }).unwrap();
+      // A newer choice for the same question still has to be saved.
+      if (latestAnswersRef.current[questionId] === option) {
+        setUnsavedAnswers(({ [questionId]: _saved, ...rest }) => rest);
+      }
+      return true;
+    } catch {
+      setUnsavedAnswers((prev) => ({ ...prev, [questionId]: latestAnswersRef.current[questionId] }));
+      return false;
     }
+  };
+
+  const retryUnsavedAnswers = async () => {
+    setRetrying(true);
+    const results = await Promise.all(
+      Object.entries(unsavedAnswers).map(([questionId, option]) => persistAnswer(Number(questionId), option))
+    );
+    setRetrying(false);
+    return results.every(Boolean);
+  };
+
+  const handleSelectOption = (option: string) => {
+    const question = questions[currentIndex];
+    if (!question || submitting) return;
+    latestAnswersRef.current = { ...latestAnswersRef.current, [question.id]: option };
+    setAnswers(latestAnswersRef.current);
+    void persistAnswer(question.id, option);
   };
 
   const handleWhiteboardChange = (data: { drawingDataUrl: string; explanationText: string }) => {
@@ -215,51 +213,37 @@ export function AssessmentPage() {
     }));
   };
 
-  const handleAutoSubmit = async () => {
-    toast.error('The assessment time has expired. Your answers have been submitted automatically.');
+  const handleAutoSubmit = () => {
+    toast.info('The assessment time is up. Submitting your answers.');
     submitExam(true);
   };
 
   const submitExam = async (force = false) => {
     if (finishedRef.current || submittingRef.current) return;
 
-    // Explicitly ensure the 10th (last) question answer is saved before grading
-    const currentQ = questions[currentIndex];
-    if (currentQ) {
-      const qId = currentQ.id;
-      const curOpt = answers[qId];
-      if (curOpt && assessmentId) {
-        try {
-          await saveAnswer({
-            assessmentId,
-            questionId: qId,
-            selectedOption: curOpt,
-            timeSpent: 0,
-          }).unwrap();
-        } catch (e) {
-          console.warn('Final question answer save fallback failed:', e);
-        }
-      }
-    }
-
     if (!force) {
-      const unanswered = questions.length - Object.keys(answers).length;
-      if (unanswered > 0) {
-        const confirm = window.confirm(`You have ${unanswered} unanswered questions. Are you sure you want to submit?`);
-        if (!confirm) return;
-      }
+      const unanswered = totalQuestions - Object.keys(answers).length;
+      if (unanswered > 0 && !window.confirm(`You have ${unanswered} unanswered questions. Are you sure you want to submit?`)) return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
+    setSubmitError('');
     try {
-      const data = await submitAssessment({ assessmentId: assessmentId! }).unwrap();
-      setResults(data);
+      const allSaved = await retryUnsavedAnswers();
+      if (!allSaved && !force) {
+        setSubmitError('Some answers are not saved yet. Check your connection, then submit again.');
+        return;
+      }
+      await submitAssessment({ assessmentId: assessmentId! }).unwrap();
+      finishedRef.current = true;
       setFinished(true);
       toast.success('Assessment submitted successfully.');
     } catch (err: any) {
-      toast.error('Failed to submit assessment');
-      setErrorMsg(err.data?.error || err.error || 'Failed to submit assessment');
+      // Stay on the test, so a failed submission can be repeated.
+      setSubmitError(err.data?.error || 'Your assessment could not be submitted. Check your connection, then submit again.');
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -330,7 +314,10 @@ export function AssessmentPage() {
 
   const currentQuestion = questions[currentIndex];
   const selectedOption = answers[currentQuestion?.id] || '';
-  const progressPercent = ((currentIndex + 1) / questions.length) * 100;
+  const progressPercent = ((currentIndex + 1) / totalQuestions) * 100;
+  const isLastLoaded = currentIndex === questions.length - 1;
+  const allLoaded = questions.length >= totalQuestions;
+  const unsavedCount = Object.keys(unsavedAnswers).length;
   const isLogicalQuestion = !!(currentQuestion?.isLogical || currentQuestion?.requiresWhiteboard);
 
   const rawOptions: string[] = typeof currentQuestion?.options === 'string' 
@@ -349,7 +336,7 @@ export function AssessmentPage() {
             </div>
             <div>
               <h1 className="font-extrabold text-sm sm:text-lg text-foreground leading-tight">AI Assessment</h1>
-              <p className="text-[10px] sm:text-xs font-bold text-muted-foreground">Q {currentIndex + 1} of {questions.length}</p>
+              <p className="text-[10px] sm:text-xs font-bold text-muted-foreground">Q {currentIndex + 1} of {totalQuestions}</p>
             </div>
           </div>
 
@@ -392,20 +379,24 @@ export function AssessmentPage() {
               )}
             </div>
 
-            <h2 className="text-xl md:text-2xl font-bold text-foreground mb-8 leading-snug">
+            <h2 id="question-text" className="text-xl md:text-2xl font-bold text-foreground mb-8 leading-snug">
               {currentQuestion?.questionText}
             </h2>
 
             {/* Options List */}
-            <div className="space-y-3.5 mb-8">
+            <div className="space-y-3.5 mb-8" role="radiogroup" aria-labelledby="question-text">
               {rawOptions.map((option, index) => {
                 const isSelected = selectedOption.trim() === option.trim();
                 return (
-                  <div
+                  <button
                     key={index}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    disabled={submitting}
                     onClick={() => handleSelectOption(option)}
                     className={`
-                      py-4 px-6 rounded-2xl border cursor-pointer transition-all duration-200 flex items-center select-none
+                      w-full text-left py-4 px-6 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring border cursor-pointer transition-all duration-200 flex items-center select-none
                       ${isSelected 
                         ? 'border-primary bg-primary/10 shadow-md ring-2 ring-primary/20 font-bold text-foreground' 
                         : 'border-border/80 hover:border-primary/50 bg-card hover:bg-muted/20 text-foreground'}
@@ -420,7 +411,7 @@ export function AssessmentPage() {
                     <span className="text-sm md:text-base font-medium">
                       {option}
                     </span>
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -436,6 +427,25 @@ export function AssessmentPage() {
 
             <div className="border-t border-border my-6" />
 
+            {(unsavedCount > 0 || submitError) && (
+              <Alert variant="destructive" className="mb-6">
+                <AlertCircle className="w-4 h-4" />
+                <AlertDescription className="flex flex-wrap items-center gap-3">
+                  <span>{submitError || `${unsavedCount} ${unsavedCount === 1 ? 'answer is' : 'answers are'} not saved yet.`}</span>
+                  {unsavedCount > 0 && (
+                    <Button type="button" size="sm" variant="outline" disabled={retrying || submitting} onClick={() => void retryUnsavedAnswers()}>
+                      {retrying ? 'Saving...' : 'Save again'}
+                    </Button>
+                  )}
+                  {submitError && timeLeft === 0 && (
+                    <Button type="button" size="sm" disabled={submitting} onClick={() => submitExam(true)}>
+                      {submitting ? 'Submitting...' : 'Submit again'}
+                    </Button>
+                  )}
+                </AlertDescription>
+              </Alert>
+            )}
+
             {/* Navigation Footer (Previous & Confirm/Next/Submit) */}
             <div className="flex justify-between items-center gap-4">
               <Button
@@ -448,7 +458,7 @@ export function AssessmentPage() {
                 <ArrowLeft className="w-4 h-4" /> Previous
               </Button>
 
-              {currentIndex === questions.length - 1 ? (
+              {isLastLoaded && allLoaded ? (
                 <Button
                   size="lg"
                   onClick={() => submitExam()}
@@ -461,10 +471,10 @@ export function AssessmentPage() {
                 <Button
                   size="lg"
                   onClick={() => setCurrentIndex(prev => Math.min(questions.length - 1, prev + 1))}
-                  disabled={!selectedOption}
+                  disabled={!selectedOption || isLastLoaded}
                   className="font-bold rounded-xl px-8 bg-primary hover:bg-primary/90 text-primary-foreground flex items-center gap-2 text-sm shadow-md disabled:opacity-50"
                 >
-                  Confirm & Next <ArrowRight className="w-4 h-4" />
+                  {isLastLoaded ? 'Preparing next question...' : 'Confirm & Next'} <ArrowRight className="w-4 h-4" />
                 </Button>
               )}
             </div>

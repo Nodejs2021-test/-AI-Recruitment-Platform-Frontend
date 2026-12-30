@@ -20,15 +20,16 @@ import { CandidateProfileCard } from './candidate-profile-card.component.js';
 import { CandidateRatingModal } from './candidate-rating-modal.component.js';
 import { CandidateFeedbackModal } from './candidate-feedback-modal.component.js';
 import { CandidateProfileModals } from './candidate-profile-modals.component.js';
-import { useGetJobsQuery } from '@/modules/jobs/index.js';
+import { AvailabilityForm, type AvailabilitySlot } from './availability-form.component.js';
+import { useGetJobsQuery } from '@/modules/jobs/jobs.api.js';
 import {
   useGetInterviewSlotsQuery,
   useSubmitSlotsMutation,
-} from '@/modules/interviews/index.js';
+} from '@/modules/interviews/interviews.api.js';
 
 import {
   useChangePasswordMutation,
-} from '@/modules/auth/index.js';
+} from '@/modules/auth/auth.api.js';
 import { Button } from '@/components/ui/Button/index.js';
 import { Card, CardContent } from '@/components/ui/Card/index.js';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Tabs/index.js';
@@ -47,12 +48,9 @@ import { DashboardLayout, type NavItem } from '@/components/layout/DashboardLayo
 import { getResumeFileError } from '@/utils/resume-file.js';
 import {
   getBrowserTimeZone,
-  getLocalDateInputValue,
-  INTERVIEW_TIME_SLOTS,
+  formatCalendarDate,
   formatInterviewStart,
-  formatInterviewSlotLabel,
   formatTimeZone,
-  isFutureInterviewSlot,
 } from '@/modules/interviews/interview-time.js';
 
 interface Application {
@@ -134,43 +132,6 @@ export function CandidateDashboardPage() {
   const [rejectionFeedback, setRejectionFeedback] = useState<string>('');
   const [loadingFeedback, setLoadingFeedback] = useState(false);
 
-  const [appSlotsLists, setAppSlotsLists] = useState<Record<number, { date: string; timeSlot: string }[]>>({});
-
-  const getAppSlotsList = (appId: number) => {
-    return appSlotsLists[appId] || [{ date: '', timeSlot: '10:00 - 11:00' }];
-  };
-
-  const handleAppSlotValueChange = (appId: number, index: number, field: 'date' | 'timeSlot', value: string) => {
-    setAppSlotsLists(prev => {
-      const currentList = prev[appId] || [{ date: '', timeSlot: '10:00 - 11:00' }];
-      const copy = [...currentList];
-      copy[index] = field === 'date'
-        ? { ...copy[index], date: value, timeSlot: '' }
-        : { ...copy[index], timeSlot: value };
-      return { ...prev, [appId]: copy };
-    });
-  };
-
-
-  const handleAppSaveAvailability = (appId: number) => {
-    const currentList = appSlotsLists[appId] || [{ date: '', timeSlot: '10:00 - 11:00' }];
-    const validSlots = currentList.filter(s => s.date !== '' && s.timeSlot !== '');
-    if (validSlots.length === 0) {
-      toast.error('Choose at least one future date and time.');
-      return;
-    }
-
-    if (validSlots.some((slot) => !isFutureInterviewSlot(slot.date, slot.timeSlot))) {
-      toast.error('Past times are not available. Choose a future time for each date.');
-      return;
-    }
-
-    submitSlotsMutation.mutate(validSlots.map((slot) => ({
-      ...slot,
-      timeZone: getBrowserTimeZone(),
-    })));
-  };
-
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
   const [isDeleteAccountOpen, setIsDeleteAccountOpen] = useState(false);
@@ -188,7 +149,7 @@ export function CandidateDashboardPage() {
 
   const [matchResume, { isLoading: isMatching }] = useMatchResumeMutation();
   const [optimizeResume, { isLoading: isOptimizing }] = useOptimizeResumeMutation();
-  const { data: jobs = [] } = useGetJobsQuery({});
+  const { data: jobs = [] } = useGetJobsQuery({}, { skip: activeTab !== 'resume-optimization' });
 
   const handleJobSelect = (jobIdStr: string) => {
     setSelectedJobId(jobIdStr);
@@ -260,7 +221,7 @@ export function CandidateDashboardPage() {
     md += `## Professional Summary\n${summary || ''}\n\n`;
     
     if (Array.isArray(skills) && skills.length > 0) {
-      md += `## Core Skills\n${skills.join(', ')}\n\n`;
+      md += `## Core Skills\n${skills.map((s: string) => s.trim()).filter(Boolean).join(', ')}\n\n`;
     }
     
     if (Array.isArray(experience) && experience.length > 0) {
@@ -268,7 +229,7 @@ export function CandidateDashboardPage() {
       experience.forEach((exp: any) => {
         md += `### ${exp.role} - ${exp.company}\n*${exp.duration || ''}*\n`;
         if (Array.isArray(exp.responsibilities)) {
-          exp.responsibilities.forEach((resp: string) => {
+          exp.responsibilities.filter((resp: string) => resp.trim()).forEach((resp: string) => {
             md += `- ${resp}\n`;
           });
         }
@@ -298,6 +259,7 @@ export function CandidateDashboardPage() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
     toast.success('Optimized Resume downloaded successfully!');
   };
 
@@ -326,14 +288,14 @@ export function CandidateDashboardPage() {
     }
   });
 
-  const { data: rawApplications = [], isLoading: appsLoading, refetch: refetchApplications } = useGetCandidateApplicationsQuery();
+  const { data: rawApplications = [], isLoading: appsLoading, isError: appsFailed, refetch: refetchApplications } = useGetCandidateApplicationsQuery();
   const hasPendingResumeAnalysis = rawApplications.some((app: any) => app.status === 'APPLIED');
 
   useEffect(() => {
     if (!hasPendingResumeAnalysis) return;
     const intervalId = window.setInterval(() => {
-      void refetchApplications();
-    }, 2500);
+      if (!document.hidden) void refetchApplications();
+    }, 5000);
     return () => window.clearInterval(intervalId);
   }, [hasPendingResumeAnalysis, refetchApplications]);
 
@@ -364,7 +326,7 @@ export function CandidateDashboardPage() {
   }, [activeTab, hasShortlistedApp, appsLoading]);
 
   const { data: profile, isLoading: profileLoading } = useGetCandidateProfileQuery();
-  const { data: bookedSlots = [] } = useGetInterviewSlotsQuery();
+  const { data: bookedSlots = [] } = useGetInterviewSlotsQuery(undefined, { skip: !hasShortlistedApp });
 
 
   const getInterviewPassed = (app: Application) => {
@@ -383,10 +345,6 @@ export function CandidateDashboardPage() {
       }
     }
     return false;
-  };
-
-  const getMinDateString = () => {
-    return getLocalDateInputValue();
   };
 
   const isInterviewWindowActive = (app: Application) => {
@@ -502,16 +460,15 @@ export function CandidateDashboardPage() {
     isPending: isRatingSkills,
   };
 
-  const submitSlotsMutation = {
-    mutate: async (slots: { date: string; timeSlot: string; timeZone: string }[]) => {
-      try {
-        await submitSlotsTrigger(slots).unwrap();
-        toast.success('Your availability has been submitted. HR will review and confirm your interview slot.');
-      } catch (error: any) {
-        toast.error(error.data?.error || 'Failed to submit availability');
-      }
-    },
-    isPending: isSubmittingSlots,
+  const handleSubmitAvailability = async (slots: AvailabilitySlot[]) => {
+    try {
+      await submitSlotsTrigger(slots.map((slot) => ({ ...slot, timeZone: getBrowserTimeZone() }))).unwrap();
+      toast.success('Your availability has been submitted. HR will review and confirm your interview slot.');
+      return true;
+    } catch (error: any) {
+      toast.error(error.data?.error || 'Failed to submit availability');
+      return false;
+    }
   };
 
   const updateProfileMutation = {
@@ -549,7 +506,7 @@ export function CandidateDashboardPage() {
       await deleteAccountTrigger().unwrap();
       toast.success('Account permanently deleted');
       setIsDeleteAccountOpen(false);
-      await logout();
+      logout();
     } catch (error: any) {
       toast.error(error.data?.error || 'Failed to delete account. Please try again.');
     }
@@ -605,8 +562,8 @@ export function CandidateDashboardPage() {
       app.skill_ratings.forEach((sr: any) => {
         if (sr.skill?.name) {
           const name = sr.skill.name.trim();
-          const ratingVal = sr.rating > 5 ? Math.round(sr.rating / 2) : sr.rating;
-          initialRatings[name] = ratingVal || 0;
+          // Stored out of 10, shown as 5 stars.
+          initialRatings[name] = Math.round((sr.rating || 0) / 2);
         }
       });
     }
@@ -638,10 +595,11 @@ export function CandidateDashboardPage() {
   };
 
   const handleAddSkill = () => {
-    if (newSkill.trim() && !ratings[newSkill.trim()]) {
-      setRatings(prev => ({ ...prev, [newSkill.trim()]: 0 }));
-      setNewSkill('');
-    }
+    const name = newSkill.trim();
+    if (!name) return;
+    const alreadyListed = Object.keys(ratings).some((skill) => skill.toLowerCase() === name.toLowerCase());
+    if (!alreadyListed) setRatings(prev => ({ ...prev, [name]: 0 }));
+    setNewSkill('');
   };
 
   const handleRemoveSkill = (skill: string) => {
@@ -657,7 +615,7 @@ export function CandidateDashboardPage() {
       .filter(([_, rating]) => rating > 0)
       .map(([skillName, rating]) => ({
         skillName,
-        rating: rating <= 5 ? rating * 2 : rating,
+        rating: rating * 2,
       }));
 
     if (ratedSkills.length === 0) {
@@ -686,6 +644,12 @@ export function CandidateDashboardPage() {
     const idx = flow.indexOf(status);
     return idx === -1 ? 0 : idx;
   };
+
+  // HR reviews an application after the assessment and again after the video interview.
+  const hasFinishedInterview = (app: Application) =>
+    app.status === 'HR_REVIEW' && Boolean(app.interviews?.some((interview: any) => interview.status === 'COMPLETED'));
+
+  const getAppStep = (app: Application) => (hasFinishedInterview(app) ? 8 : getStepIndex(app.status));
 
   const renderTimelineStep = (title: string, content?: React.ReactNode, isActive?: boolean, isCompleted?: boolean) => {
     return (
@@ -754,7 +718,17 @@ export function CandidateDashboardPage() {
 
                 {appsLoading && <Progress value={33} className="h-1.5 mb-6" />}
 
-                {!appsLoading && applications.length === 0 && (
+                {appsFailed && applications.length === 0 && (
+                  <Alert variant="destructive">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertTitle>Could not load your applications</AlertTitle>
+                    <AlertDescription>
+                      <Button variant="outline" size="sm" className="mt-2" onClick={() => refetchApplications()}>Try again</Button>
+                    </AlertDescription>
+                  </Alert>
+                )}
+
+                {!appsLoading && !appsFailed && applications.length === 0 && (
                   <Alert className="bg-blue-500/10 text-blue-500 border-blue-500/20">
                     <AlertCircle className="h-4 w-4" />
                     <AlertTitle>No Applications</AlertTitle>
@@ -813,8 +787,8 @@ export function CandidateDashboardPage() {
                               {renderTimelineStep(
                                 'Application Received',
                                 null,
-                                getStepIndex(app.status) === 0,
-                                getStepIndex(app.status) > 0
+                                getAppStep(app) === 0,
+                                getAppStep(app) > 0
                               )}
 
                               {renderTimelineStep(
@@ -830,14 +804,14 @@ export function CandidateDashboardPage() {
                                       Our AI has analyzed your CV. Please self-rate your extracted skills to calibrate your adaptive assessment test.
                                     </p>
                                   )}
-                                  {getStepIndex(app.status) === 1 && (
+                                  {getAppStep(app) === 1 && (
                                     <Button size="sm" onClick={() => handleOpenRatings(app)} className="font-bold w-full sm:w-auto h-auto py-2 whitespace-normal text-xs">
                                       Rate Skills to Continue
                                     </Button>
                                   )}
                                 </div>,
-                                getStepIndex(app.status) === 1,
-                                getStepIndex(app.status) > 1
+                                getAppStep(app) === 1,
+                                getAppStep(app) > 1
                               )}
 
                               {renderTimelineStep(
@@ -872,41 +846,41 @@ export function CandidateDashboardPage() {
                                       </div>
                                     </div>
                                   )}
-                                  {getStepIndex(app.status) > 4 && (
+                                  {getAppStep(app) > 4 && (
                                     <div className="bg-green-500/10 border border-green-500/20 p-4 rounded-lg">
                                       <div className="flex items-center gap-2 mb-2">
                                         <CheckCircle2 className="w-5 h-5 text-green-600" />
-                                        <h5 className="font-bold text-green-600">Test Passed</h5>
+                                        <h5 className="font-bold text-green-700 dark:text-green-400">Test Completed</h5>
                                       </div>
                                       <p className="text-sm text-green-700 dark:text-green-400 font-semibold mb-3">
-                                        Your test has been completed successfully. Please wait for the HR review and response.
+                                        {getAppStep(app) <= 6 ? 'Your answers were submitted. Please wait for the HR review and response.' : 'Your answers were reviewed by HR.'}
                                       </p>
                                       <div className="text-sm space-y-1 text-muted-foreground">
-                                        <p>Score: <span className="font-bold text-foreground">{app.score}%</span></p>
-                                        <p>AI Recommendation: <span className="font-bold text-foreground">{app.recommendation}</span></p>
+                                        {app.score !== null && <p>Score: <span className="font-bold text-foreground">{app.score}%</span></p>}
+                                        {app.recommendation && <p>AI Recommendation: <span className="font-bold text-foreground">{app.recommendation}</span></p>}
                                       </div>
                                     </div>
                                   )}
                                 </div>,
-                                getStepIndex(app.status) >= 2 && getStepIndex(app.status) <= 4,
-                                getStepIndex(app.status) > 4
+                                getAppStep(app) >= 2 && getAppStep(app) <= 4,
+                                getAppStep(app) > 4
                               )}
 
                               {renderTimelineStep(
                                 'HR Review & Shortlisting',
                                 <div className="mt-2">
-                                  {(getStepIndex(app.status) === 5) && (
+                                  {[5, 6].includes(getAppStep(app)) && (
                                     <div className="flex items-center gap-3 bg-blue-500/10 border border-blue-500/20 p-3 rounded-lg">
                                       <Loader2 className="w-4 h-4 text-blue-500 animate-spin shrink-0" />
-                                      <p className="text-sm font-semibold text-blue-600">Test Passed – Awaiting HR Review.</p>
+                                      <p className="text-sm font-semibold text-blue-600">Awaiting HR review.</p>
                                     </div>
                                   )}
-                                  {getStepIndex(app.status) > 5 && (
+                                  {getAppStep(app) > 6 && (
                                     <p className="text-sm text-muted-foreground">HR review completed.</p>
                                   )}
                                 </div>,
-                                getStepIndex(app.status) === 5,
-                                getStepIndex(app.status) > 5
+                                [5, 6].includes(getAppStep(app)),
+                                getAppStep(app) > 6
                               )}
 
                               {renderTimelineStep(
@@ -918,65 +892,19 @@ export function CandidateDashboardPage() {
                                         Congratulations! You are shortlisted. Please provide your availability for this interview below:
                                       </p>
                                       <p className="text-xs text-muted-foreground">Times use your browser timezone: {getBrowserTimeZone()}.</p>
-                                      <div className="space-y-3">
-                                        {getAppSlotsList(app.id).map((slot, index) => (
-                                          <div key={index} className="flex flex-col sm:flex-row gap-3 items-end sm:items-center">
-                                            <div className="flex-1 w-full space-y-1">
-                                              <label className="text-xs font-semibold text-muted-foreground">Date</label>
-                                              <Input
-                                                type="date"
-                                                value={slot.date}
-                                                min={getMinDateString()}
-                                                className="h-9 text-xs"
-                                                onChange={(e) => handleAppSlotValueChange(app.id, index, 'date', e.target.value)}
-                                              />
-                                            </div>
-                                            <div className="flex-1 w-full space-y-1">
-                                              <label className="text-xs font-semibold text-muted-foreground">Time Slot</label>
-                                              <Select
-                                                value={slot.timeSlot}
-                                                onValueChange={(val) => handleAppSlotValueChange(app.id, index, 'timeSlot', val)}
-                                              >
-                                                <SelectTrigger className="h-9 text-xs">
-                                                  <SelectValue placeholder="Select a slot" />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                  {INTERVIEW_TIME_SLOTS.map((timeSlot) => (
-                                                    <SelectItem
-                                                      key={timeSlot}
-                                                      value={timeSlot}
-                                                      disabled={Boolean(slot.date) && !isFutureInterviewSlot(slot.date, timeSlot)}
-                                                    >
-                                                      {formatInterviewSlotLabel(timeSlot)}
-                                                    </SelectItem>
-                                                  ))}
-                                                </SelectContent>
-                                              </Select>
-                                            </div>
-                                          </div>
-                                        ))}
-                                      </div>
-
-                                      <div className="flex flex-wrap gap-2 pt-2">
-                                        <Button 
-                                          size="sm" 
-                                          disabled={submitSlotsMutation.isPending}
-                                          onClick={() => handleAppSaveAvailability(app.id)}
-                                          className="text-xs font-bold bg-green-600 text-white hover:bg-green-700 w-full sm:w-auto h-auto py-2 whitespace-normal"
-                                        >
-                                          {submitSlotsMutation.isPending ? (
-                                            <><Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> Submitting...</>
-                                          ) : 'Submit Availability to HR'}
-                                        </Button>
-                                      </div>
+                                      <AvailabilityForm
+                                        id={`availability-${app.id}`}
+                                        isSubmitting={isSubmittingSlots}
+                                        onSubmit={handleSubmitAvailability}
+                                      />
                                     </div>
                                   )}
-                                  {getStepIndex(app.status) > 7 && (
+                                  {getAppStep(app) > 7 && (
                                     <p className="text-sm text-muted-foreground">Interview scheduled.</p>
                                   )}
                                 </div>,
-                                getStepIndex(app.status) === 7,
-                                getStepIndex(app.status) > 7
+                                getAppStep(app) === 7,
+                                getAppStep(app) > 7
                               )}
 
                               {renderTimelineStep(
@@ -1013,7 +941,7 @@ export function CandidateDashboardPage() {
                                          disabled={!isInterviewWindowActive(app)}
                                          className={`font-bold py-2 px-4 rounded-xl shadow-md w-full sm:w-auto h-auto whitespace-normal flex items-center justify-center gap-2 text-xs ${
                                            isInterviewWindowActive(app) 
-                                             ? 'bg-zinc-900 text-white hover:bg-zinc-850'
+                                             ? 'bg-zinc-900 text-white hover:bg-zinc-800'
                                              : 'bg-zinc-300 text-zinc-500 cursor-not-allowed dark:bg-zinc-800 dark:text-zinc-600'
                                          }`}
                                        >
@@ -1022,7 +950,7 @@ export function CandidateDashboardPage() {
                                      </div>
                                    )}
 
-                                  {app.status === 'HR_REVIEW' && (
+                                  {hasFinishedInterview(app) && (
                                     <div className="flex items-center gap-3 bg-blue-500/10 border border-blue-500/20 p-3 rounded-lg">
                                       <Loader2 className="w-4 h-4 text-blue-500 animate-spin shrink-0" />
                                       <p className="text-sm font-semibold text-blue-600">Video Interview Completed – Awaiting final HR decision.</p>
@@ -1043,13 +971,13 @@ export function CandidateDashboardPage() {
                                     </div>
                                   )}
                                 </div>,
-                                app.status === 'INTERVIEW_SCHEDULED' || app.status === 'HR_REVIEW' || app.status === 'SELECTED',
-                                getStepIndex(app.status) > 8
+                                getAppStep(app) === 8,
+                                getAppStep(app) > 8
                               )}
 
                               <div className="relative pl-8 pb-0">
-                                <div className={`absolute left-2 top-1.5 w-3.5 h-3.5 rounded-full border-2 ${getStepIndex(app.status) === 9 ? 'bg-primary border-primary' : 'bg-background border-muted'}`} />
-                                <h4 className={`font-semibold ${getStepIndex(app.status) === 9 ? 'text-foreground' : 'text-muted-foreground'}`}>Hired</h4>
+                                <div className={`absolute left-2 top-1.5 w-3.5 h-3.5 rounded-full border-2 ${getAppStep(app) === 10 ? 'bg-primary border-primary' : 'bg-background border-muted'}`} />
+                                <h4 className={`font-semibold ${getAppStep(app) === 10 ? 'text-foreground' : 'text-muted-foreground'}`}>Hired</h4>
                               </div>
                             </div>
                           )}
@@ -1089,7 +1017,7 @@ export function CandidateDashboardPage() {
                     ['SHORTLISTED', 'INTERVIEW_SCHEDULED'].includes(app.status)
                   );
 
-                  const queryAppId = searchParams.get('appId');
+                  const queryAppId = searchParams.get('appId') ?? searchParams.get('applicationId');
                   const activeApp = queryAppId 
                     ? (applications.find((a: any) => a.id === parseInt(queryAppId, 10) && ['SHORTLISTED', 'INTERVIEW_SCHEDULED'].includes(a.status)) || activeSchedulingApps[0])
                     : activeSchedulingApps[0];
@@ -1155,7 +1083,7 @@ export function CandidateDashboardPage() {
                                           <span>Interview Date</span>
                                         </div>
                                         <span className="font-bold text-foreground">
-                                          {new Date(displayDate).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+                                          {formatCalendarDate(displayDate, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
                                         </span>
                                       </div>
                                     )}
@@ -1199,8 +1127,8 @@ export function CandidateDashboardPage() {
                                         disabled={!isInterviewWindowActive(activeApp)}
                                         className={`w-full font-bold py-4 rounded-xl flex items-center justify-center gap-2 shadow-lg text-sm ${
                                           isInterviewWindowActive(activeApp)
-                                            ? 'bg-zinc-900 hover:bg-zinc-850 text-white shadow-zinc-900/10'
-                                            : 'bg-zinc-300 text-zinc-500 cursor-not-allowed dark:bg-zinc-800 dark:text-zinc-650'
+                                            ? 'bg-zinc-900 hover:bg-zinc-800 text-white shadow-zinc-900/10'
+                                            : 'bg-zinc-300 text-zinc-500 cursor-not-allowed dark:bg-zinc-800 dark:text-zinc-600'
                                         }`}
                                       >
                                         <Video className="w-5 h-5" /> Start AI Video Interview
@@ -1230,55 +1158,12 @@ export function CandidateDashboardPage() {
                                     Select future dates and times for the <span className="font-semibold text-foreground">{activeApp.job?.title}</span> interview. Times use {getBrowserTimeZone()}.
                                   </p>
 
-                                  <div className="space-y-4 mb-8">
-                                    {getAppSlotsList(activeApp.id).map((slot, index) => (
-                                      <div key={index} className="flex flex-col sm:flex-row gap-4 items-end sm:items-center">
-                                        <div className="flex-1 w-full space-y-2">
-                                          <label className="text-sm font-medium">Date</label>
-                                          <Input
-                                            type="date"
-                                            value={slot.date}
-                                            min={getMinDateString()}
-                                            onChange={(e) => handleAppSlotValueChange(activeApp.id, index, 'date', e.target.value)}
-                                          />
-                                        </div>
-                                        <div className="flex-1 w-full space-y-2">
-                                          <label className="text-sm font-medium">Time Slot</label>
-                                          <Select
-                                            value={slot.timeSlot}
-                                            onValueChange={(val) => handleAppSlotValueChange(activeApp.id, index, 'timeSlot', val)}
-                                          >
-                                            <SelectTrigger>
-                                              <SelectValue placeholder="Select a slot" />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                              {INTERVIEW_TIME_SLOTS.map((timeSlot) => (
-                                                <SelectItem
-                                                  key={timeSlot}
-                                                  value={timeSlot}
-                                                  disabled={Boolean(slot.date) && !isFutureInterviewSlot(slot.date, timeSlot)}
-                                                >
-                                                  {formatInterviewSlotLabel(timeSlot)}
-                                                </SelectItem>
-                                              ))}
-                                            </SelectContent>
-                                          </Select>
-                                        </div>
-                                      </div>
-                                    ))}
-                                  </div>
-
-                                  <div className="flex gap-4">
-                                    <Button 
-                                      onClick={() => handleAppSaveAvailability(activeApp.id)} 
-                                      disabled={submitSlotsMutation.isPending} 
-                                      className="font-bold"
-                                    >
-                                      {submitSlotsMutation.isPending ? (
-                                        <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Submitting...</>
-                                      ) : 'Submit to HR'}
-                                    </Button>
-                                  </div>
+                                  <AvailabilityForm
+                                    key={activeApp.id}
+                                    id={`scheduler-${activeApp.id}`}
+                                    isSubmitting={isSubmittingSlots}
+                                    onSubmit={handleSubmitAvailability}
+                                  />
                                 </CardContent>
                               </Card>
 
@@ -1304,7 +1189,7 @@ export function CandidateDashboardPage() {
                                           <CardContent className="p-4 flex justify-between items-center">
                                             <div>
                                               <p className="font-bold text-foreground">
-                                                {new Date(slot.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+                                                {formatCalendarDate(slot.date, { weekday: 'short', month: 'short', day: 'numeric' })}
                                               </p>
                                               <div className="flex items-center gap-2 mt-1 text-sm text-muted-foreground">
                                                 <CalendarIcon className="w-3.5 h-3.5" />
@@ -1590,7 +1475,7 @@ export function CandidateDashboardPage() {
                           value={Array.isArray(optimizedResume.skills) ? optimizedResume.skills.join(', ') : ''}
                           onChange={(e) => setOptimizedResume((prev: any) => ({
                             ...prev,
-                            skills: e.target.value.split(',').map((s: string) => s.trim())
+                            skills: e.target.value.split(',').map((s: string) => s.replace(/^\s+/, ''))
                           }))}
                           placeholder="React, TypeScript, Node.js..."
                         />
@@ -1669,7 +1554,7 @@ export function CandidateDashboardPage() {
                                 value={Array.isArray(exp.responsibilities) ? exp.responsibilities.join('\n') : ''}
                                 onChange={(e) => {
                                   const updated = [...optimizedResume.experience];
-                                  updated[expIdx] = { ...exp, responsibilities: e.target.value.split('\n').filter((l: string) => l.trim().length > 0) };
+                                  updated[expIdx] = { ...exp, responsibilities: e.target.value.split('\n') };
                                   setOptimizedResume((prev: any) => ({ ...prev, experience: updated }));
                                 }}
                                 className="w-full h-32 p-3 rounded-xl border border-input bg-background text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 resize-none"

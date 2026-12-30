@@ -6,7 +6,7 @@ import {
   useGetCandidateProfileQuery,
   useUpdateCvMutation,
   useUpgradeCandidateMutation
-} from '@/modules/candidates/index.js';
+} from '@/modules/candidates/candidates.api.js';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider.js';
 import { Button } from '@/components/ui/Button/index.js';
@@ -22,6 +22,8 @@ import { Search, MapPin, Briefcase, Sun, Moon, LogOut, LayoutDashboard, Trending
 import { BrandLogo } from '@/components/layout/BrandLogo.js';
 import { APPLICATION_STATUS_LABELS, getStatusBadgeClass } from '@/utils/statusConfig.js';
 import { getResumeFileError } from '@/utils/resume-file.js';
+import { PREMIUM_UPGRADE_ENABLED } from '@/utils/features.js';
+import { useDebouncedValue } from '@/utils/use-debounced-value.js';
 
 interface Job {
   id: number;
@@ -65,12 +67,15 @@ export function JobPortalPage() {
   });
 
   // Query jobs using RTK Query
-  const { data: jobs = [], isLoading, isError } = useGetJobsQuery({
-    keyword,
+  const textFilters = useDebouncedValue(useMemo(() => ({ keyword, location, experience }), [keyword, location, experience]));
+  const { data: jobs = [], isLoading, isFetching, isError, refetch: refetchJobs } = useGetJobsQuery({
+    ...textFilters,
     department: department === 'all' ? '' : department,
-    location,
-    experience,
     status: 'OPEN'
+  });
+  // Same request as the unfiltered list, so the department options stay complete.
+  const { data: allJobs = [] } = useGetJobsQuery({
+    keyword: '', location: '', experience: '', department: '', status: 'OPEN'
   });
 
   // Query candidate applications using RTK Query
@@ -79,7 +84,7 @@ export function JobPortalPage() {
   });
 
   const getApplicationForJob = (job: Job) => {
-    return applications.find((app: any) => app.jobId === job.id || (app.job && app.job.title === job.title));
+    return applications.find((app: any) => app.jobId === job.id);
   };
 
   // Mutation for applying using RTK Query
@@ -87,16 +92,16 @@ export function JobPortalPage() {
   const [updateCv, { isLoading: isUploadingResume }] = useUpdateCvMutation();
   const [upgradeCandidate, { isLoading: isUpgrading }] = useUpgradeCandidateMutation();
 
-  // Derive department options dynamically from loaded jobs
+  // Derive department options from every open job
   const departments = useMemo(() => {
     const unique = new Set<string>();
-    jobs.forEach((j: Job) => {
+    allJobs.forEach((j: Job) => {
       if (j.department && j.department.trim()) {
         unique.add(j.department.trim());
       }
     });
     return Array.from(unique).sort((a, b) => a.localeCompare(b));
-  }, [jobs]);
+  }, [allJobs]);
 
   // Handle post-login redirect with ?applyJobId=<id>
   useEffect(() => {
@@ -167,7 +172,7 @@ export function JobPortalPage() {
     setApplyingJobId(job.id);
     try {
       await applyJob({ jobId: job.id }).unwrap();
-      toast.success('CV fetched automatically. Calibrate your skills to begin assessment.');
+      toast.success('Application submitted. We are analysing your CV.');
       navigate('/candidate-dashboard');
     } catch (err: any) {
       const message = err.data?.error || err.error || 'Failed to submit application. Please try again.';
@@ -223,7 +228,7 @@ export function JobPortalPage() {
           <BrandLogo onClick={() => navigate('/')} />
 
           <div className="flex items-center gap-2 sm:gap-4">
-            <Button variant="ghost" size="icon" onClick={toggleTheme}>
+            <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="Toggle theme">
               {themeMode === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
             </Button>
 
@@ -244,8 +249,8 @@ export function JobPortalPage() {
                   variant="ghost" 
                   size="sm" 
                   className="text-destructive hover:text-destructive/90 font-semibold gap-1.5"
-                  onClick={async () => {
-                    await logout();
+                  onClick={() => {
+                    logout();
                     navigate('/');
                   }}
                 >
@@ -295,6 +300,7 @@ export function JobPortalPage() {
             variant="outline" 
             className="w-full justify-between font-bold"
             onClick={() => setShowMobileFilters(!showMobileFilters)}
+            aria-expanded={showMobileFilters}
           >
             <span className="flex items-center gap-2">
               <Filter className="w-4 h-4 text-primary" /> Refine Search Filters
@@ -313,6 +319,7 @@ export function JobPortalPage() {
                 <div className="relative">
                   <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                   <Input 
+                    aria-label="Search by keyword"
                     placeholder="e.g. Frontend Developer" 
                     value={keyword}
                     onChange={(e) => setKeyword(e.target.value)}
@@ -321,7 +328,7 @@ export function JobPortalPage() {
                 </div>
 
                 <Select value={department} onValueChange={setDepartment}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Department">
                     <SelectValue placeholder="All Departments" />
                   </SelectTrigger>
                   <SelectContent>
@@ -335,6 +342,7 @@ export function JobPortalPage() {
                 <div className="relative">
                   <MapPin className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                   <Input 
+                    aria-label="Location"
                     placeholder="e.g. Remote" 
                     value={location}
                     onChange={(e) => setLocation(e.target.value)}
@@ -345,6 +353,7 @@ export function JobPortalPage() {
                 <div className="relative">
                   <TrendingUp className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                   <Input 
+                    aria-label="Experience"
                     placeholder="e.g. 5+ years" 
                     value={experience}
                     onChange={(e) => setExperience(e.target.value)}
@@ -364,11 +373,14 @@ export function JobPortalPage() {
               <Alert variant="destructive" className="mb-8">
                 <AlertCircle className="h-4 w-4" />
                 <AlertTitle>Error</AlertTitle>
-                <AlertDescription>Failed to fetch jobs. Please verify the backend connection.</AlertDescription>
+                <AlertDescription className="flex flex-wrap items-center gap-3">
+                  We could not load the open roles.
+                  <Button variant="outline" size="sm" onClick={() => refetchJobs()} disabled={isFetching}>Try again</Button>
+                </AlertDescription>
               </Alert>
             )}
 
-            {!isLoading && jobs.length === 0 && (
+            {!isLoading && !isError && jobs.length === 0 && (
               <div className="text-center py-24 border-2 border-dashed rounded-xl">
                 <Briefcase className="w-16 h-16 mx-auto text-muted mb-4" />
                 <h3 className="text-2xl font-bold text-muted-foreground mb-2">No opportunities found</h3>
@@ -398,7 +410,7 @@ export function JobPortalPage() {
                               <Badge variant="outline" className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20 font-medium tabular-nums">
                                 {job.matchPercentage}% Match
                               </Badge>
-                            ) : (
+                            ) : PREMIUM_UPGRADE_ENABLED && user?.role === 'CANDIDATE' && user.membershipType !== 'Premium' && (
                               <Badge 
                                 variant="outline" 
                                 className="text-muted-foreground font-medium cursor-pointer hover:text-foreground hover:border-foreground/30"
@@ -461,7 +473,7 @@ export function JobPortalPage() {
         </div>
       </main>
 
-      {/* Premium Upgrade Modal */}
+      {/* CV required before applying */}
       <Dialog
         open={Boolean(resumeRequiredJob)}
         onOpenChange={(open) => {
@@ -530,7 +542,7 @@ export function JobPortalPage() {
               <Sparkles className="w-6 h-6 text-amber-500" /> Upgrade to Premium
             </DialogTitle>
             <DialogDescription className="text-muted-foreground font-medium mt-1">
-              Unlock the full power of RecruitAI's autonomous evaluation suite.
+              Unlock the full power of HireDesk's autonomous evaluation suite.
             </DialogDescription>
           </DialogHeader>
 

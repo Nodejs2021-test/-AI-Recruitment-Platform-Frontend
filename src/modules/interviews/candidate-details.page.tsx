@@ -4,13 +4,15 @@ import {
   useGetApplicantDetailsQuery,
   useAddNoteMutation,
   useUpdateStatusMutation,
-} from '@/modules/candidates/index.js';
+} from '@/modules/candidates/candidates.api.js';
 import {
   useGetApplicantSlotsQuery,
   useBookInterviewMutation,
 } from './interviews.api.js';
-import { useGetTestReportQuery, TestReportDetails } from '@/modules/assessment/index.js';
-import { BACKEND_URL } from '@/app/providers/AuthProvider.js';
+import { useGetTestReportQuery } from '@/modules/assessment/assessment.api.js';
+import { TestReportDetails } from '@/modules/assessment/test-report-details.component.js';
+import { openResumeFile } from '@/services/api/resume-download.js';
+import { APPLICATION_STATUS_LABELS as statusLabels } from '@/utils/statusConfig.js';
 import { toast } from 'react-toastify';
 import { Button } from '@/components/ui/Button/index.js';
 import { Card, CardContent } from '@/components/ui/Card/index.js';
@@ -41,7 +43,6 @@ export function CandidateDetailsPage() {
   const [interviewerEmail, setInterviewerEmail] = useState('');
   const [meetingLink, setMeetingLink] = useState('');
 
-  const skillSearch = '';
   const [showAllSkills, setShowAllSkills] = useState(false);
   const [activeTab, setActiveTab] = useState<'evaluation' | 'timeline' | 'scheduler' | 'tests'>('evaluation');
 
@@ -68,22 +69,6 @@ export function CandidateDetailsPage() {
       }
     },
     isPending: isAddingNote,
-  };
-
-  const statusLabels: Record<string, string> = {
-    APPLIED: 'Applied',
-    CV_ANALYZED: 'CV Analyzed',
-    SKILL_RATED: 'Skill Rated',
-    ASSESSMENT_PENDING: 'Assessment Pending',
-    ASSESSMENT_COMPLETED: 'Assessment Completed',
-    ASSESSMENT_QUALIFIED: 'Assessment Qualified',
-    ASSESSMENT_FAILED: 'Assessment Failed',
-    HR_REVIEW: 'HR Review',
-    SHORTLISTED: 'Shortlisted',
-    REJECTED: 'Rejected',
-    INTERVIEW_SCHEDULED: 'Interview Scheduled',
-    SELECTED: 'Selected',
-    HIRED: 'Hired'
   };
 
   const [updateStatusTrigger, { isLoading: isUpdatingStatus }] = useUpdateStatusMutation();
@@ -125,6 +110,7 @@ export function CandidateDetailsPage() {
   };
 
   const handleUpdateStatus = () => {
+    if (newStatus === 'REJECTED' && !window.confirm(`Reject ${app.candidate?.user?.fullName || 'this candidate'}? They will be notified by email.`)) return;
     if (newStatus) {
       updateStatusMutation.mutate(newStatus);
     }
@@ -141,6 +127,10 @@ export function CandidateDetailsPage() {
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(interviewerEmail.trim())) {
       toast.error('Enter the email address used by the interviewer to sign in.');
+      return;
+    }
+    if (!/^https?:\/\/\S+$/i.test(meetingLink.trim())) {
+      toast.error('Enter a meeting link that starts with https://');
       return;
     }
     bookInterviewMutation.mutate({
@@ -165,14 +155,19 @@ export function CandidateDetailsPage() {
       <div className="min-h-screen p-8 bg-background">
         <Alert variant="destructive">
           <AlertTriangle className="w-4 h-4" />
-          <AlertDescription>Applicant details not found.</AlertDescription>
+          <AlertDescription>We could not load this applicant. The application may have been removed.</AlertDescription>
         </Alert>
+        <Button variant="outline" className="mt-4" onClick={() => navigate('/hr-dashboard')}>
+          <ArrowLeft className="w-4 h-4" /> Back to workspace
+        </Button>
       </div>
     );
   }
 
   const { candidate, job, status, score, recommendation, notes = [], skillRatings = [] } = app;
   const { user, experienceYears, roleMatch, confidence, resumes = [] } = candidate;
+
+  const availableResume = resumes.find((resume: any) => resume.available !== false);
 
   const parsedCvData = resumes[0]?.parsedData ? (() => {
     try {
@@ -182,10 +177,7 @@ export function CandidateDetailsPage() {
     }
   })() : null;
 
-  const filteredSkills = skillRatings.filter((s: any) =>
-    s.skill?.name.toLowerCase().includes(skillSearch.toLowerCase())
-  );
-  const displayedSkills = showAllSkills ? filteredSkills : filteredSkills.slice(0, 8);
+  const displayedSkills = showAllSkills ? skillRatings : skillRatings.slice(0, 8);
 
   const getStepStatus = (stepName: string) => {
     const flow = ['APPLIED', 'CV_ANALYZED', 'SKILL_RATED', 'ASSESSMENT_PENDING', 'ASSESSMENT_COMPLETED', 'ASSESSMENT_QUALIFIED', 'HR_REVIEW', 'SHORTLISTED', 'INTERVIEW_SCHEDULED', 'SELECTED', 'HIRED'];
@@ -193,7 +185,9 @@ export function CandidateDetailsPage() {
     const stepIdx = flow.indexOf(stepName);
 
     if (status === 'REJECTED' || status === 'ASSESSMENT_FAILED') {
-      return 'rejected';
+      // Show how far the application got before it was closed.
+      const reachedIdx = Math.max(...(app.statusLogs || []).map((log: any) => flow.indexOf(log.newStatus)), score !== null ? flow.indexOf('ASSESSMENT_COMPLETED') : 0);
+      return reachedIdx >= stepIdx ? 'completed' : 'upcoming';
     }
     if (currentIdx === stepIdx) return 'current';
     if (currentIdx > stepIdx) return 'completed';
@@ -271,21 +265,13 @@ export function CandidateDetailsPage() {
 
                 <div className="pt-6 space-y-4">
                   <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Submitted Resume</h3>
-                  {resumes.find((resume: any) => resume.available !== false) ? (
+                  {availableResume ? (
                     <Button 
                       variant="outline" 
                       className="w-full font-bold justify-start"
-                      onClick={() => {
-                          const resume = resumes.find((item: any) => item.available !== false);
-                          const path = resume.downloadUrl || resume.filePath;
-                          if (resume.downloadUrl || path.startsWith('http')) {
-                            window.open(path, '_blank', 'noopener,noreferrer');
-                        } else {
-                            window.open(`${BACKEND_URL}/uploads/${path.replace(/\\/g, '/').split('/').pop()}`, '_blank', 'noopener,noreferrer');
-                        }
-                      }}
+                      onClick={() => openResumeFile(availableResume)}
                     >
-                        <FileText className="w-4 h-4 mr-2 text-primary" /> Download {resumes.find((item: any) => item.available !== false).fileName}
+                        <FileText className="w-4 h-4 mr-2 text-primary" /> <span className="truncate">Open {availableResume.fileName}</span>
                     </Button>
                   ) : (
                       <p className="text-xs text-muted-foreground">No available resume file.</p>
@@ -299,7 +285,7 @@ export function CandidateDetailsPage() {
                 <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Update Pipeline Status</h3>
                 <div className="space-y-3">
                   <Select value={newStatus || status} onValueChange={setNewStatus}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectTrigger aria-label="Pipeline status"><SelectValue placeholder={statusLabels[status]} /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="APPLIED">Applied</SelectItem>
                       <SelectItem value="SHORTLISTED">Shortlisted</SelectItem>
@@ -322,8 +308,11 @@ export function CandidateDetailsPage() {
           </div>
 
           <div className="lg:col-span-2 space-y-6">
-            <div className="flex border-b gap-8 flex-wrap">
+            <div className="flex border-b gap-x-8 gap-y-2 flex-wrap" role="tablist" aria-label="Applicant details">
               <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'evaluation'}
                 onClick={() => setActiveTab('evaluation')}
                 className={`pb-3 font-bold text-sm border-b-2 transition-all cursor-pointer ${
                   activeTab === 'evaluation' ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground'
@@ -335,7 +324,10 @@ export function CandidateDetailsPage() {
               {/* Display Tests Option ONLY IF candidate has completed at least one test */}
               {hasCompletedTest && (
                 <button
-                  onClick={() => setActiveTab('tests')}
+                  type="button"
+                role="tab"
+                aria-selected={activeTab === 'tests'}
+                onClick={() => setActiveTab('tests')}
                   className={`pb-3 font-bold text-sm border-b-2 transition-all cursor-pointer ${
                     activeTab === 'tests' ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground'
                   }`}
@@ -345,6 +337,9 @@ export function CandidateDetailsPage() {
               )}
 
               <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'timeline'}
                 onClick={() => setActiveTab('timeline')}
                 className={`pb-3 font-bold text-sm border-b-2 transition-all cursor-pointer ${
                   activeTab === 'timeline' ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground'
@@ -353,6 +348,9 @@ export function CandidateDetailsPage() {
                 <History className="w-4 h-4 inline mr-2 text-primary" /> Application Timeline
               </button>
               <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'scheduler'}
                 onClick={() => setActiveTab('scheduler')}
                 className={`pb-3 font-bold text-sm border-b-2 transition-all cursor-pointer ${
                   activeTab === 'scheduler' ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground'
@@ -402,14 +400,14 @@ export function CandidateDetailsPage() {
                       })}
                     </div>
 
-                    {filteredSkills.length > 8 && (
+                    {skillRatings.length > 8 && (
                       <Button 
                         variant="ghost" 
                         size="sm" 
                         onClick={() => setShowAllSkills(!showAllSkills)}
                         className="font-bold text-xs"
                       >
-                        {showAllSkills ? 'Show Less' : `View All (${filteredSkills.length}) Skills`}
+                        {showAllSkills ? 'Show Less' : `View All (${skillRatings.length}) Skills`}
                       </Button>
                     )}
                   </CardContent>
@@ -450,7 +448,8 @@ export function CandidateDetailsPage() {
 
                     <div className="flex gap-2 pt-2">
                       <Input 
-                        placeholder="Add private feedback or note..." 
+                        aria-label="New note"
+                        placeholder="Add private feedback or note..."
                         value={noteText}
                         onChange={(e) => setNoteText(e.target.value)}
                         className="text-sm"
@@ -500,14 +499,19 @@ export function CandidateDetailsPage() {
                         <div key={idx} className="relative pl-8">
                           <div className={`absolute left-2 top-1.5 w-3.5 h-3.5 rounded-full border-2 ${
                             st === 'completed' ? 'bg-primary border-primary' :
-                            st === 'current' ? 'bg-primary border-primary ring-4 ring-primary/20' :
-                            st === 'rejected' ? 'bg-destructive border-destructive' : 'bg-background border-muted'
+                            st === 'current' ? 'bg-primary border-primary ring-4 ring-primary/20' : 'bg-background border-muted'
                           }`} />
-                          <h4 className="font-bold text-sm">{step.title}</h4>
+                          <h4 className="font-bold text-sm">{step.title}<span className="sr-only"> ({st})</span></h4>
                           <p className="text-xs text-muted-foreground mt-0.5">{step.desc}</p>
                         </div>
                       );
                     })}
+                    {(status === 'REJECTED' || status === 'ASSESSMENT_FAILED') && (
+                      <div className="relative pl-8">
+                        <div className="absolute left-2 top-1.5 w-3.5 h-3.5 rounded-full border-2 bg-destructive border-destructive" />
+                        <h4 className="font-bold text-sm text-destructive">Application Closed</h4>
+                      </div>
+                    )}
                   </div>
                 </CardContent>
               </Card>
@@ -527,9 +531,9 @@ export function CandidateDetailsPage() {
                   ) : (
                     <div className="space-y-4">
                       <div className="space-y-2">
-                        <Label>Select Availability Slot</Label>
+                        <Label htmlFor="slot">Select Availability Slot</Label>
                         <Select value={selectedSlotId.toString()} onValueChange={(val) => setSelectedSlotId(Number(val))}>
-                          <SelectTrigger><SelectValue placeholder="Choose a slot" /></SelectTrigger>
+                          <SelectTrigger id="slot"><SelectValue placeholder="Choose a slot" /></SelectTrigger>
                           <SelectContent>
                             {slots.map((s: any) => (
                               <SelectItem key={s.id} value={s.id.toString()} disabled={s.status !== 'AVAILABLE'}>
@@ -541,8 +545,9 @@ export function CandidateDetailsPage() {
                       </div>
 
                       <div className="space-y-2">
-                        <Label>Interviewer account email</Label>
+                        <Label htmlFor="interviewer-email">Interviewer account email</Label>
                         <Input
+                          id="interviewer-email"
                           type="email"
                           placeholder="interviewer@company.com"
                           value={interviewerEmail}
@@ -552,8 +557,9 @@ export function CandidateDetailsPage() {
                       </div>
 
                       <div className="space-y-2">
-                        <Label>Assigned Interviewer</Label>
-                        <Input 
+                        <Label htmlFor="interviewer-name">Assigned Interviewer</Label>
+                        <Input
+                          id="interviewer-name"
                           placeholder="e.g. Sarah Jenkins (Tech Lead)" 
                           value={interviewerName}
                           onChange={(e) => setInterviewerName(e.target.value)}
@@ -561,8 +567,11 @@ export function CandidateDetailsPage() {
                       </div>
 
                       <div className="space-y-2">
-                        <Label>Meeting Link</Label>
-                        <Input 
+                        <Label htmlFor="meeting-link">Meeting Link</Label>
+                        <Input
+                          id="meeting-link"
+                          type="url"
+                          placeholder="https://meet.google.com/..."
                           value={meetingLink}
                           onChange={(e) => setMeetingLink(e.target.value)}
                         />
@@ -570,7 +579,7 @@ export function CandidateDetailsPage() {
 
                       <Button 
                         onClick={handleBookSlot} 
-                        disabled={isBookingInterview || !selectedSlotId || !interviewerName.trim() || !interviewerEmail.trim()}
+                        disabled={isBookingInterview || !selectedSlotId || !interviewerName.trim() || !interviewerEmail.trim() || !meetingLink.trim()}
                         className="w-full font-bold"
                       >
                         {isBookingInterview ? 'Sending approval request...' : 'Request interviewer approval'}

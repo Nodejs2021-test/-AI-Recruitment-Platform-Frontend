@@ -45,6 +45,7 @@ export function LoginForm() {
           id="signin-email"
           label="Email Address"
           type="email"
+          autoComplete="email"
           placeholder="name@example.com"
           icon={<Mail className="h-4 w-4" />}
           register={register('email')}
@@ -53,7 +54,7 @@ export function LoginForm() {
 
         <div className="space-y-2">
           <div className="flex justify-between items-center">
-            <label className="text-sm font-medium">Password</label>
+            <label htmlFor="signin-password" className="text-sm font-medium">Password</label>
             <button
               type="button"
               onClick={() => navigate('/forgot-password')}
@@ -66,6 +67,7 @@ export function LoginForm() {
             id="signin-password"
             label=""
             type="password"
+            autoComplete="current-password"
             placeholder="••••••••"
             icon={<Lock className="h-4 w-4" />}
             register={register('password')}

@@ -18,6 +18,43 @@ interface InterviewReminderModalProps {
   reminderLogs: any[];
 }
 
+// A reminder only makes sense for an interview that is still going to happen.
+const REMINDABLE_STATUSES = ['SCHEDULED', 'CONFIRMED', 'RESCHEDULED'];
+
+const REPORT_SECTIONS = [
+  ['technicalKnowledge', 'Technical knowledge'],
+  ['communicationSkills', 'Communication'],
+  ['confidenceLevel', 'Confidence'],
+  ['problemSolvingAbility', 'Problem solving'],
+  ['overallPerformance', 'Overall'],
+] as const;
+
+function InterviewReport({ report }: { report: any }) {
+  const lists = [['Strengths', report.strengths], ['Areas for improvement', report.areasForImprovement]] as const;
+  return (
+    <section className="space-y-3 border-t pt-4" aria-label="AI interview report">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="font-bold text-sm">AI Interview Report</h4>
+        {report.recommendation && <Badge variant="outline">{report.recommendation}</Badge>}
+      </div>
+      <dl className="space-y-2 text-sm">
+        {REPORT_SECTIONS.filter(([key]) => report[key]).map(([key, label]) => (
+          <div key={key}>
+            <dt className="font-semibold">{label}</dt>
+            <dd className="text-muted-foreground">{String(report[key])}</dd>
+          </div>
+        ))}
+        {lists.filter(([, items]) => Array.isArray(items) && items.length > 0).map(([label, items]) => (
+          <div key={label}>
+            <dt className="font-semibold">{label}</dt>
+            <dd><ul className="list-disc pl-5 text-muted-foreground">{items.map((item: string) => <li key={item}>{item}</li>)}</ul></dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
 export function InterviewReminderModal({
   isDetailsModalOpen,
   onOpenChange,
@@ -78,12 +115,15 @@ export function InterviewReminderModal({
               </div>
             </div>
 
+            {selectedInterview.evaluationReport && <InterviewReport report={selectedInterview.evaluationReport} />}
+
             {/* Send Reminder Form */}
+            {REMINDABLE_STATUSES.includes(selectedInterview.status) && (
             <div className="space-y-4 border-t pt-4">
               <h4 className="font-bold text-sm flex items-center gap-2">
                 <Mail className="w-4 h-4 text-primary" /> Send Automated Reminder
               </h4>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <Label className="text-xs">Interview Round</Label>
                   <Input 
@@ -130,6 +170,7 @@ export function InterviewReminderModal({
                 {isSendingReminder ? 'Sending Reminder...' : 'Dispatch Email Reminder'}
               </Button>
             </div>
+            )}
 
             {/* Log Audit History */}
             <div className="space-y-3 border-t pt-4">
