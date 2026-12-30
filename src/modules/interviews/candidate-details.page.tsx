@@ -30,6 +30,9 @@ import {
   Phone, Mail, Sparkles, AlertTriangle, History
 } from 'lucide-react';
 
+// Statuses HR can set by hand; the others are set by the assessment and interview flow.
+const MANUAL_STATUSES = ['APPLIED', 'SHORTLISTED', 'INTERVIEW_SCHEDULED', 'SELECTED', 'HIRED', 'REJECTED'];
+
 export function CandidateDetailsPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -284,15 +287,12 @@ export function CandidateDetailsPage() {
               <CardContent className="p-6 space-y-4">
                 <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Update Pipeline Status</h3>
                 <div className="space-y-3">
-                  <Select value={newStatus || status} onValueChange={setNewStatus}>
+                  <Select value={newStatus || (MANUAL_STATUSES.includes(status) ? status : '')} onValueChange={setNewStatus}>
                     <SelectTrigger aria-label="Pipeline status"><SelectValue placeholder={statusLabels[status]} /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="APPLIED">Applied</SelectItem>
-                      <SelectItem value="SHORTLISTED">Shortlisted</SelectItem>
-                      <SelectItem value="INTERVIEW_SCHEDULED">Interview Scheduled</SelectItem>
-                      <SelectItem value="SELECTED">Selected</SelectItem>
-                      <SelectItem value="HIRED">Hired</SelectItem>
-                      <SelectItem value="REJECTED">Rejected</SelectItem>
+                      {MANUAL_STATUSES.map((option) => (
+                        <SelectItem key={option} value={option}>{statusLabels[option]}</SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                   <Button 

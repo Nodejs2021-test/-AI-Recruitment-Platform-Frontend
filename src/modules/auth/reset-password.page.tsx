@@ -6,10 +6,11 @@ import { z } from 'zod';
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import { AuthLayout } from '@/components/layout/AuthLayout.js';
+import { BrandLogo } from '@/components/layout/BrandLogo.js';
 import { Button } from '@/components/ui/Button/index.js';
 import { FormInput } from '@/components/forms/FormInput.js';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/Alert/index.js';
-import { Sparkles, Lock, ArrowLeft, AlertCircle, CheckCircle } from 'lucide-react';
+import { Lock, ArrowLeft, AlertCircle, CheckCircle } from 'lucide-react';
 
 const resetPasswordSchema = z.object({
   newPassword: z.string().min(8, 'Password must be at least 8 characters long'),
@@ -92,11 +93,8 @@ export function ResetPasswordPage() {
         Back to login
       </button>
 
-      <div className="mb-10 flex items-center gap-3">
-        <div className="w-10 h-10 rounded-md bg-slate-900 flex items-center justify-center">
-          <Sparkles className="text-white w-5 h-5" />
-        </div>
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">HireDesk</h1>
+      <div className="mb-10">
+        <BrandLogo />
       </div>
 
       {errorMsg ? (

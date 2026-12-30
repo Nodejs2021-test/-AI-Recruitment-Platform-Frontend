@@ -732,7 +732,7 @@ We look forward to speaking with you!`,
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 mb-6">
             {[
               { label: 'Active Jobs', value: metricsData.metrics.activeJobs, icon: <Briefcase className="w-4 h-4" /> },
-              { label: 'Applicants', value: metricsData.metrics.totalCandidates, icon: <Users className="w-4 h-4" /> },
+              { label: 'Registered Candidates', value: metricsData.metrics.totalCandidates, icon: <Users className="w-4 h-4" /> },
               { label: 'New', value: metricsData.metrics.newApplications, icon: <ClipboardList className="w-4 h-4" /> },
               { label: 'Shortlisted', value: metricsData.metrics.shortlisted, icon: <TrendingUp className="w-4 h-4" /> },
               { label: 'Scheduled', value: metricsData.metrics.scheduledInterviews, icon: <Calendar className="w-4 h-4" /> },

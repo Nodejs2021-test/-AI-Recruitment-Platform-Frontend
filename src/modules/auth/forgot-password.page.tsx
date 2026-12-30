@@ -5,10 +5,11 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import axios from 'axios';
 import { AuthLayout } from '@/components/layout/AuthLayout.js';
+import { BrandLogo } from '@/components/layout/BrandLogo.js';
 import { Button } from '@/components/ui/Button/index.js';
 import { FormInput } from '@/components/forms/FormInput.js';
 import { Alert, AlertDescription } from '@/components/ui/Alert/index.js';
-import { Sparkles, Mail, ArrowLeft, AlertCircle, CheckCircle } from 'lucide-react';
+import { Mail, ArrowLeft, AlertCircle, CheckCircle } from 'lucide-react';
 
 const forgotPasswordSchema = z.object({
   email: z.string().email('Invalid email address'),
@@ -52,11 +53,8 @@ export function ForgotPasswordPage() {
         Back to login
       </button>
 
-      <div className="mb-10 flex items-center gap-3">
-        <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-zinc-800 to-black flex items-center justify-center shadow-lg">
-          <Sparkles className="text-white w-5 h-5" />
-        </div>
-        <h1 className="text-2xl font-black tracking-tight text-foreground">HireDesk</h1>
+      <div className="mb-10">
+        <BrandLogo />
       </div>
 
       {!isSubmitted ? (

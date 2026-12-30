@@ -137,7 +137,7 @@ export function CandidateProfileModals({
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
-            <div className="bg-destructive/5 border border-destructive/10 rounded-lg p-3.5 space-y-1.5 text-xs text-destructive-foreground/80 dark:text-red-300">
+            <div className="bg-destructive/5 border border-destructive/10 rounded-lg p-3.5 space-y-1.5 text-xs text-destructive">
               <p className="font-semibold text-destructive">Warning:</p>
               <ul className="list-disc list-inside space-y-0.5">
                 <li>All active applications will be withdrawn.</li>
