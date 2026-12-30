@@ -10,6 +10,7 @@ export const TAG_TYPES = [
   'AuditLogs',
   'ApplicantDetails',
   'ApplicantSlots',
+  'TestReport',
 ] as const;
 
 export type TagType = typeof TAG_TYPES[number];

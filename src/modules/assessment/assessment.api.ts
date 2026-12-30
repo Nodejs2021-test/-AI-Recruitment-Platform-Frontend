@@ -9,9 +9,6 @@ export const assessmentApi = apiSlice.injectEndpoints({
         body: { applicationId },
       }),
     }),
-    getAssessmentQuestions: builder.query<{ questions: any[] }, number>({
-      query: (assessmentId) => `/assessments/${assessmentId}/questions`,
-    }),
     saveAnswer: builder.mutation<any, { assessmentId: number; questionId: number; selectedOption: string; timeSpent?: number }>({
       query: (data) => ({
         url: '/assessments/save-answer',
@@ -33,6 +30,11 @@ export const assessmentApi = apiSlice.injectEndpoints({
     }),
     getTestReport: builder.query<any, number>({
       query: (applicationId) => `/assessments/report/${applicationId}`,
+      providesTags: ['TestReport'],
+    }),
+    retryReportAnalysis: builder.mutation<any, number>({
+      query: (applicationId) => ({ url: `/assessments/report/${applicationId}/analysis`, method: 'POST' }),
+      invalidatesTags: ['TestReport'],
     }),
     getAdminTests: builder.query<{ tests: any[] }, Record<string, string>>({
       query: (params) => ({
@@ -46,12 +48,11 @@ export const assessmentApi = apiSlice.injectEndpoints({
 
 export const {
   useStartAssessmentMutation,
-  useGetAssessmentQuestionsQuery,
-  useLazyGetAssessmentQuestionsQuery,
   useSaveAnswerMutation,
   useSubmitAssessmentMutation,
   useGetCandidateTestsQuery,
   useGetTestReportQuery,
+  useRetryReportAnalysisMutation,
   useGetAdminTestsQuery,
 } = assessmentApi;
 

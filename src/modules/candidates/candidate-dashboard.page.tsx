@@ -12,6 +12,7 @@ import {
   useLazyGetRejectionFeedbackQuery,
   useMatchResumeMutation,
   useOptimizeResumeMutation,
+  useAnalyzeCvMutation,
   useUpdateCvMutation,
   useUpgradeCandidateMutation,
   useDeleteAccountMutation,
@@ -46,6 +47,8 @@ import {
 } from 'lucide-react';
 import { DashboardLayout, type NavItem } from '@/components/layout/DashboardLayout.js';
 import { getResumeFileError } from '@/utils/resume-file.js';
+import { getApiErrorMessage } from '@/utils/api-error.js';
+import { categorizeSkills } from './skill-categories.js';
 import {
   getBrowserTimeZone,
   formatCalendarDate,
@@ -71,42 +74,6 @@ interface Application {
   interviews?: any[];
 }
 
-const categorizeSkills = (skillRatings: any[]) => {
-  const categories: Record<string, any[]> = {
-    'Frontend': [],
-    'Backend': [],
-    'Database': [],
-    'DevOps & Tools': [],
-    'Others': []
-  };
-
-  const frontendKeywords = ['html', 'css', 'javascript', 'js', 'typescript', 'ts', 'react', 'angular', 'vue', 'svelte', 'bootstrap', 'tailwind', 'jquery', 'next.js', 'nextjs', 'gatsby', 'webpack', 'sass', 'less', 'frontend', 'front-end'];
-  const backendKeywords = ['node', 'nodejs', 'express', 'python', 'django', 'flask', 'fastapi', 'ruby', 'rails', 'php', 'laravel', 'codeigniter', 'symfony', 'java', 'spring', 'kotlin', 'go', 'golang', 'rust', 'c#', '.net', 'asp.net', 'rest api', 'graphql', 'backend', 'back-end', 'nest.js', 'nestjs'];
-  const databaseKeywords = ['sql', 'mysql', 'postgresql', 'postgres', 'sqlite', 'mongodb', 'mongoose', 'redis', 'supabase', 'firebase', 'oracle', 'mariadb', 'elasticsearch', 'cassandra', 'dynamodb', 'database', 'db'];
-  const devopsKeywords = ['docker', 'kubernetes', 'git', 'github', 'gitlab', 'aws', 'azure', 'gcp', 'ci/cd', 'jenkins', 'ansible', 'terraform', 'linux', 'nginx', 'apache', 'heroku', 'vercel', 'netlify', 'devops', 'tools'];
-
-  if (!skillRatings) return categories;
-
-  skillRatings.forEach(sr => {
-    const name = sr.skill?.name?.toLowerCase() || '';
-    if (frontendKeywords.some(kw => name.includes(kw))) {
-      categories['Frontend'].push(sr);
-    } else if (backendKeywords.some(kw => name.includes(kw))) {
-      categories['Backend'].push(sr);
-    } else if (databaseKeywords.some(kw => name.includes(kw))) {
-      categories['Database'].push(sr);
-    } else if (devopsKeywords.some(kw => name.includes(kw))) {
-      categories['DevOps & Tools'].push(sr);
-    } else {
-      categories['Others'].push(sr);
-    }
-  });
-
-  return Object.fromEntries(
-    Object.entries(categories).filter(([_, list]) => list.length > 0)
-  );
-};
-
 export function CandidateDashboardPage() {
   const { user, logout, updateUser } = useAuth();
   const navigate = useNavigate();
@@ -116,8 +83,6 @@ export function CandidateDashboardPage() {
   const [activeTab, setActiveTab] = useState(initialTabVal);
 
   const [ratingApp, setRatingApp] = useState<Application | null>(null);
-  const [ratings, setRatings] = useState<Record<string, number>>({});
-  const [newSkill, setNewSkill] = useState('');
 
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
 
@@ -130,6 +95,7 @@ export function CandidateDashboardPage() {
 
   const [feedbackApp, setFeedbackApp] = useState<Application | null>(null);
   const [rejectionFeedback, setRejectionFeedback] = useState<string>('');
+  const [feedbackError, setFeedbackError] = useState('');
   const [loadingFeedback, setLoadingFeedback] = useState(false);
 
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
@@ -403,6 +369,7 @@ export function CandidateDashboardPage() {
   const [changePasswordTrigger, { isLoading: isChangingPassword }] = useChangePasswordMutation();
   const [getRejectionFeedbackTrigger] = useLazyGetRejectionFeedbackQuery();
   const [updateCvTrigger] = useUpdateCvMutation();
+  const [analyzeCvTrigger, { isLoading: isAnalysingCv }] = useAnalyzeCvMutation();
   const [upgradeCandidateTrigger] = useUpgradeCandidateMutation();
 
   const [isReplacingCv, setIsReplacingCv] = useState(false);
@@ -423,13 +390,23 @@ export function CandidateDashboardPage() {
     formData.append('resume', file);
 
     try {
-      await updateCvTrigger(formData).unwrap();
-      toast.success('Resume updated and parsed successfully! Skills matrix is updated.');
+      const { parsedData, message } = await updateCvTrigger(formData).unwrap();
+      if (parsedData?.analysisStatus === 'FAILED') toast.error(message);
+      else toast.success('Your CV was updated and your skills were read from it.');
     } catch (error: any) {
       toast.error(error.data?.error || 'Failed to update resume CV.');
     } finally {
       setIsReplacingCv(false);
       e.target.value = '';
+    }
+  };
+
+  const handleAnalyseCv = async (applicationId?: number) => {
+    try {
+      await analyzeCvTrigger({ applicationId }).unwrap();
+      toast.success('Your CV was analysed and your skills are updated.');
+    } catch (error: any) {
+      toast.error(getApiErrorMessage(error, 'Your CV could not be analysed. Please try again.'));
     }
   };
 
@@ -450,11 +427,11 @@ export function CandidateDashboardPage() {
     mutate: async (data: { applicationId: number; ratings: { skillName: string; rating: number }[] }) => {
       try {
         await rateSkillsTrigger(data).unwrap();
-        toast.success('Skills rated successfully. Launching assessment...');
+        toast.success('Your skills are saved.');
         setRatingApp(null);
         navigate(`/assessment/${data.applicationId}`);
       } catch (error: any) {
-        toast.error(error.data?.error || 'Failed to rate skills');
+        toast.error(error.data?.error || 'Your skills could not be saved. Please try again.');
       }
     },
     isPending: isRatingSkills,
@@ -512,123 +489,22 @@ export function CandidateDashboardPage() {
     }
   };
 
-  const handleOpenRatings = (app: Application) => {
-    setRatingApp(app);
-
-    const initialRatings: Record<string, number> = {};
-    const seenSkills = new Set<string>();
-
-    const cvSkills = (() => {
-      if (!profile?.resumes || profile.resumes.length === 0) return [];
-      try {
-        const resumeObj = JSON.parse(profile.resumes[0].parsedData);
-        return resumeObj.skills || [];
-      } catch (e) {
-        return [];
-      }
-    })();
-
-    cvSkills.forEach((s: any) => {
-      const name = (typeof s === 'string' ? s : s.name || '').trim();
-      if (name && !seenSkills.has(name.toLowerCase())) {
-        seenSkills.add(name.toLowerCase());
-        initialRatings[name] = 0;
-      }
-    });
-
-    if (seenSkills.size === 0 && app.job?.requiredSkills) {
-      let jobSkills: string[] = [];
-      try {
-        jobSkills = typeof app.job.requiredSkills === 'string'
-          ? JSON.parse(app.job.requiredSkills)
-          : app.job.requiredSkills;
-      } catch {
-        if (typeof app.job.requiredSkills === 'string') {
-          jobSkills = (app.job.requiredSkills as any).split(',').map((s: string) => s.trim());
-        }
-      }
-
-      if (Array.isArray(jobSkills)) {
-        jobSkills.forEach((name: string) => {
-          if (name && !seenSkills.has(name.toLowerCase())) {
-            seenSkills.add(name.toLowerCase());
-            initialRatings[name] = 0;
-          }
-        });
-      }
-    }
-
-    if (app.skill_ratings && app.skill_ratings.length > 0) {
-      app.skill_ratings.forEach((sr: any) => {
-        if (sr.skill?.name) {
-          const name = sr.skill.name.trim();
-          // Stored out of 10, shown as 5 stars.
-          initialRatings[name] = Math.round((sr.rating || 0) / 2);
-        }
-      });
-    }
-
-    setRatings(initialRatings);
-    setNewSkill('');
-  };
-
   const handleOpenRejectionFeedback = async (app: Application) => {
     setFeedbackApp(app);
     setRejectionFeedback('');
+    setFeedbackError('');
     setLoadingFeedback(true);
     try {
       const res = await getRejectionFeedbackTrigger(app.id).unwrap();
       setRejectionFeedback(res.feedback);
     } catch (err: any) {
-      console.error(err);
-      setRejectionFeedback('Failed to load feedback. Please try again later.');
+      const message = getApiErrorMessage(err, 'Your feedback could not be loaded. Please try again.');
+      setFeedbackError(message);
+      toast.error(message);
     } finally {
       setLoadingFeedback(false);
     }
   };
-
-  const handleRatingChange = (skill: string, value: number) => {
-    setRatings(prev => ({
-      ...prev,
-      [skill]: value,
-    }));
-  };
-
-  const handleAddSkill = () => {
-    const name = newSkill.trim();
-    if (!name) return;
-    const alreadyListed = Object.keys(ratings).some((skill) => skill.toLowerCase() === name.toLowerCase());
-    if (!alreadyListed) setRatings(prev => ({ ...prev, [name]: 0 }));
-    setNewSkill('');
-  };
-
-  const handleRemoveSkill = (skill: string) => {
-    const newRatings = { ...ratings };
-    delete newRatings[skill];
-    setRatings(newRatings);
-  };
-
-  const handleSaveRatings = () => {
-    if (!ratingApp) return;
-
-    const ratedSkills = Object.entries(ratings)
-      .filter(([_, rating]) => rating > 0)
-      .map(([skillName, rating]) => ({
-        skillName,
-        rating: rating * 2,
-      }));
-
-    if (ratedSkills.length === 0) {
-      toast.error('Please rate at least one skill to start the assessment.');
-      return;
-    }
-
-    rateSkillsMutation.mutate({
-      applicationId: ratingApp.id,
-      ratings: ratedSkills,
-    });
-  };
-
 
   const onProfileSubmit = (data: any) => {
     updateProfileMutation.mutate(data);
@@ -801,12 +677,14 @@ export function CandidateDashboardPage() {
                                     </div>
                                   ) : (
                                     <p className="text-sm text-muted-foreground mb-3">
-                                      Our AI has analyzed your CV. Please self-rate your extracted skills to calibrate your adaptive assessment test.
+                                      {profile?.cvAnalysis?.status === 'FAILED' && getAppStep(app) === 1
+                                        ? 'Your application was received, but your CV could not be analysed yet. Open your skills to try again or to add them yourself.'
+                                        : 'Your skills were read from your CV. Review them before you start the assessment.'}
                                     </p>
                                   )}
                                   {getAppStep(app) === 1 && (
-                                    <Button size="sm" onClick={() => handleOpenRatings(app)} className="font-bold w-full sm:w-auto h-auto py-2 whitespace-normal text-xs">
-                                      Rate Skills to Continue
+                                    <Button size="sm" onClick={() => setRatingApp(app)} className="font-bold w-full sm:w-auto h-auto py-2 whitespace-normal text-xs">
+                                      Review Skills to Continue
                                     </Button>
                                   )}
                                 </div>,
@@ -820,7 +698,7 @@ export function CandidateDashboardPage() {
                                   {app.status === 'SKILL_RATED' && (
                                     <div>
                                       <p className="text-sm text-muted-foreground mb-3">
-                                        Your skills are calibrated! You are now ready to take the skill-specific adaptive assessment.
+                                        Your skills are saved. The assessment has 10 questions, and its timer starts when they are ready.
                                       </p>
                                       <Button onClick={() => navigate(`/assessment/${app.id}`)} className="font-bold w-full sm:w-auto h-auto py-2 whitespace-normal text-xs sm:text-sm">
                                         <Play className="w-4 h-4 mr-2 shrink-0" /> Launch Test
@@ -998,6 +876,8 @@ export function CandidateDashboardPage() {
                   onChangePassword={() => setIsChangePasswordOpen(true)}
                   onReplaceResume={handleReplaceResume}
                   isReplacingCv={isReplacingCv}
+                  onAnalyseCv={() => void handleAnalyseCv()}
+                  isAnalysingCv={isAnalysingCv}
                   onUpgradeProfile={handleUpgradeProfile}
                   isUpgradingProfile={isUpgradingProfile}
                   onDeleteAccount={() => setIsDeleteAccountOpen(true)}
@@ -1701,16 +1581,14 @@ export function CandidateDashboardPage() {
       </div>
 
       <CandidateRatingModal
+        key={ratingApp?.id ?? 'closed'}
         ratingApp={ratingApp}
+        cvAnalysis={profile?.cvAnalysis}
         onClose={() => setRatingApp(null)}
-        ratings={ratings}
-        newSkill={newSkill}
-        onNewSkillChange={setNewSkill}
-        onAddSkill={handleAddSkill}
-        onRatingChange={handleRatingChange}
-        onRemoveSkill={handleRemoveSkill}
-        onSaveRatings={handleSaveRatings}
+        onSave={(ratings) => ratingApp && rateSkillsMutation.mutate({ applicationId: ratingApp.id, ratings })}
         isPending={rateSkillsMutation.isPending}
+        onAnalyse={() => void handleAnalyseCv(ratingApp?.id)}
+        isAnalysing={isAnalysingCv}
       />
 
       <CandidateFeedbackModal
@@ -1718,6 +1596,8 @@ export function CandidateDashboardPage() {
         onClose={() => setFeedbackApp(null)}
         loadingFeedback={loadingFeedback}
         rejectionFeedback={rejectionFeedback}
+        errorMessage={feedbackError}
+        onRetry={() => feedbackApp && void handleOpenRejectionFeedback(feedbackApp)}
       />
 
       <CandidateProfileModals

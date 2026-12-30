@@ -66,6 +66,10 @@ export const interviewsApi = apiSlice.injectEndpoints({
       query: (id) => ({ url: `/interviews/${id}/cancel`, method: 'POST' }),
       invalidatesTags: ['Scheduled', 'Slots', 'ApplicantSlots', 'Metrics', 'ApplicantDetails'],
     }),
+    retryInterviewEvaluation: builder.mutation<any, number>({
+      query: (id) => ({ url: `/interviews/${id}/evaluation`, method: 'POST' }),
+      invalidatesTags: ['Scheduled', 'ApplicantDetails'],
+    }),
     getAuditLogs: builder.query<any[], void>({
       query: () => '/interviews/audit-logs',
       providesTags: ['AuditLogs'],
@@ -88,5 +92,6 @@ export const {
   useAcceptInterviewAlternativeMutation,
   useConfirmInterviewMutation,
   useCancelInterviewMutation,
+  useRetryInterviewEvaluationMutation,
   useGetAuditLogsQuery,
 } = interviewsApi;

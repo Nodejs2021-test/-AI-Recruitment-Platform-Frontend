@@ -51,7 +51,7 @@ export function CandidateTestsPage() {
             <AlertCircle className="w-5 h-5 text-blue-500" />
             <AlertTitle className="text-lg font-bold">No Tests Available Yet</AlertTitle>
             <AlertDescription className="text-sm mt-2 leading-relaxed">
-              You haven't completed any assessments yet. When you apply for a job and calibrate your skills, your adaptive AI test report will be saved here.
+              You haven't completed any assessments yet. When you apply for a job and complete its assessment, your test report will be saved here.
             </AlertDescription>
           </Alert>
         ) : (

@@ -8,18 +8,22 @@ import { installFakeServer } from '@/test/fake-server.js';
 import { AssessmentPage } from './assessment.page.js';
 
 const question = (id: number) => ({ id, questionText: `Question ${id}`, options: ['Yes', 'No'], skill: 'SQL', difficulty: 'Easy' });
-let ready: number;
+const skillResults = [
+  { skill: 'SQL', correct: 1, total: 2, rating: 5, cvRating: 8 },
+  { skill: 'Docker', correct: null, total: 0, rating: null, cvRating: 3 },
+];
+let startError: { status: number; data: any } | null;
 let saveStatus: number;
 let submitStatus: number;
 
 const setup = (startTime = new Date().toISOString()) => {
   const requests = installFakeServer(({ path }) => {
     if (path === '/assessments/start') {
-      return { status: 200, data: { assessmentId: 9, startTime, durationMinutes: 15, totalQuestions: 2, questions: [question(1)], savedAnswers: [] } };
+      if (startError) return startError;
+      return { status: 200, data: { assessmentId: 9, startTime, durationMinutes: 15, totalQuestions: 2, questions: [1, 2].map(question), savedAnswers: [] } };
     }
-    if (path === '/assessments/9/questions') return { status: 200, data: { questions: [1, 2].slice(0, ready).map(question) } };
     if (path === '/assessments/save-answer') return { status: saveStatus, data: {} };
-    return { status: submitStatus, data: { error: 'Not ready' } };
+    return { status: submitStatus, data: submitStatus === 200 ? { skillResults } : { error: 'Not ready' } };
   });
   render(
     <Provider store={store}>
@@ -31,18 +35,40 @@ const setup = (startTime = new Date().toISOString()) => {
   return requests;
 };
 
-beforeEach(() => { ready = 1; saveStatus = 200; submitStatus = 200; store.dispatch(apiSlice.util.resetApiState()); });
+beforeEach(() => { startError = null; saveStatus = 200; submitStatus = 200; store.dispatch(apiSlice.util.resetApiState()); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-test('the test cannot be submitted before every question has arrived', async () => {
+test('questions are grouped by skill and the last one can be submitted', async () => {
   setup();
-  fireEvent.click(await screen.findByRole('radio', { name: 'Yes' }));
-  expect(screen.queryByRole('button', { name: /submit assessment/i })).toBeNull();
-  ready = 2;
-  const next = await screen.findByRole('button', { name: /confirm & next/i }, { timeout: 3000 });
-  fireEvent.click(next);
-  expect(await screen.findByText('Question 2')).toBeTruthy();
-  expect(screen.getByRole('button', { name: /submit assessment/i })).toBeTruthy();
+  expect(await screen.findByText('SQL · Question 1 of 2')).toBeTruthy();
+  fireEvent.click(screen.getByRole('radio', { name: 'Yes' }));
+  fireEvent.click(screen.getByRole('button', { name: /confirm & next/i }));
+  expect(screen.getByText('Question 2')).toBeTruthy();
+  fireEvent.click(screen.getByRole('radio', { name: 'Yes' }));
+  fireEvent.click(screen.getByRole('button', { name: /submit assessment/i }));
+  expect(await screen.findByText('1 of 2 correct')).toBeTruthy();
+  expect(screen.getByText('Rated 8/10 before the test')).toBeTruthy();
+  expect(screen.getByText('Not tested')).toBeTruthy();
+});
+
+test('when the AI fails no test or timer starts, and the candidate can try again', async () => {
+  startError = { status: 503, data: { error: 'The AI usage limit has been reached. Please try again later.', code: 'AI_QUOTA_EXCEEDED' } };
+  const requests = setup();
+  expect(screen.getByText('Preparing your assessment')).toBeTruthy();
+  expect(await screen.findByText('The AI usage limit has been reached. Please try again later.')).toBeTruthy();
+  expect(screen.getByText(/no attempt was used/i)).toBeTruthy();
+  expect(screen.queryByText(/^\d\d:\d\d$/)).toBeNull();
+  startError = null;
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByText('Question 1')).toBeTruthy();
+  expect(requests.filter((r) => r.path === '/assessments/start')).toHaveLength(2);
+});
+
+test('a connection failure is explained without technical details', async () => {
+  startError = { status: 500, data: null };
+  setup();
+  expect(await screen.findByText(/could not be loaded\. Check your connection/)).toBeTruthy();
+  expect(screen.queryByText(/no attempt was used/i)).toBeNull();
 });
 
 test('an unsaved answer is reported and can be saved again', async () => {

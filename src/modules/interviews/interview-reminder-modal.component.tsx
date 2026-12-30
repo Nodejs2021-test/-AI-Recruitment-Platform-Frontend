@@ -4,7 +4,10 @@ import { Input } from '@/components/ui/Input/index.js';
 import { Label } from '@/components/ui/Label/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/Select/index.js';
 import { Badge } from '@/components/ui/Badge/index.js';
-import { CalendarDays, Mail, Info } from 'lucide-react';
+import { toast } from 'react-toastify';
+import { AlertCircle, CalendarDays, Mail, Info, Loader2, RotateCcw } from 'lucide-react';
+import { getApiErrorMessage } from '@/utils/api-error.js';
+import { useRetryInterviewEvaluationMutation } from './interviews.api.js';
 import { formatInterviewStart, formatTimeZone } from './interview-time.js';
 
 interface InterviewReminderModalProps {
@@ -55,6 +58,32 @@ function InterviewReport({ report }: { report: any }) {
   );
 }
 
+const MISSING_EVALUATION = ['FAILED', 'PENDING_RETRY'];
+
+function MissingInterviewReport({ interviewId }: { interviewId: number }) {
+  const [retryEvaluation, { isLoading }] = useRetryInterviewEvaluationMutation();
+  const handleRetry = async () => {
+    try {
+      await retryEvaluation(interviewId).unwrap();
+      toast.success('The interview evaluation is ready.');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'The interview could not be evaluated. Please try again.'));
+    }
+  };
+  return (
+    <section className="space-y-3 border-t pt-4" aria-label="AI interview report">
+      <h4 className="font-bold text-sm">AI Interview Report</h4>
+      <p className="flex items-start gap-2 text-sm text-muted-foreground">
+        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> The AI evaluation isn't available yet. The candidate's answers are saved.
+      </p>
+      <Button type="button" size="sm" variant="outline" onClick={handleRetry} disabled={isLoading}>
+        {isLoading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <RotateCcw className="w-4 h-4 mr-2" />}
+        {isLoading ? 'Evaluating...' : 'Try again'}
+      </Button>
+    </section>
+  );
+}
+
 export function InterviewReminderModal({
   isDetailsModalOpen,
   onOpenChange,
@@ -65,6 +94,8 @@ export function InterviewReminderModal({
   isSendingReminder,
   reminderLogs,
 }: InterviewReminderModalProps) {
+  const report = selectedInterview?.evaluationReport;
+  const hasReport = Boolean(report) && !MISSING_EVALUATION.includes(report.evaluationStatus);
   return (
     <Dialog open={isDetailsModalOpen} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-xl max-h-[85vh] overflow-y-auto">
@@ -115,7 +146,8 @@ export function InterviewReminderModal({
               </div>
             </div>
 
-            {selectedInterview.evaluationReport && <InterviewReport report={selectedInterview.evaluationReport} />}
+            {hasReport && <InterviewReport report={report} />}
+            {selectedInterview.status === 'COMPLETED' && !hasReport && <MissingInterviewReport interviewId={selectedInterview.id} />}
 
             {/* Send Reminder Form */}
             {REMINDABLE_STATUSES.includes(selectedInterview.status) && (

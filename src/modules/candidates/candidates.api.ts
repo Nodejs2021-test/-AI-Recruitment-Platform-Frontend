@@ -1,5 +1,11 @@
 import { apiSlice } from '@/services/api/baseApi.js';
 
+export interface CvAnalysis {
+  status: 'COMPLETED' | 'FAILED';
+  message: string | null;
+  skills: { name: string; rating: number }[];
+}
+
 export const candidatesApi = apiSlice.injectEndpoints({
   endpoints: (builder) => ({
     getCandidateApplications: builder.query<any[], void>({
@@ -50,6 +56,14 @@ export const candidatesApi = apiSlice.injectEndpoints({
         url: '/candidates/update-cv',
         method: 'POST',
         body: formData,
+      }),
+      invalidatesTags: ['Profile', 'Applications'],
+    }),
+    analyzeCv: builder.mutation<any, { applicationId?: number }>({
+      query: (data) => ({
+        url: '/candidates/analyze-cv',
+        method: 'POST',
+        body: data,
       }),
       invalidatesTags: ['Profile', 'Applications'],
     }),
@@ -111,6 +125,7 @@ export const {
   useUpdateProfileMutation,
   useApplyJobMutation,
   useUpdateCvMutation,
+  useAnalyzeCvMutation,
   useUpgradeCandidateMutation,
   useAddNoteMutation,
   useUpdateStatusMutation,

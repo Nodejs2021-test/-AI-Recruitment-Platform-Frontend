@@ -2,10 +2,11 @@ import { Button } from '@/components/ui/Button/index.js';
 import { Card, CardContent } from '@/components/ui/Card/index.js';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Tabs/index.js';
 import { Avatar, AvatarFallback } from '@/components/ui/Avatar/index.js';
+import { Alert, AlertDescription } from '@/components/ui/Alert/index.js';
 import { Badge } from '@/components/ui/Badge/index.js';
 import { Progress } from '@/components/ui/Loader/index.js';
 import { 
-  Mail, Phone, Edit, KeyRound, FileText, Upload, Sparkles, Loader2, Briefcase, Trash2, AlertCircle
+  Mail, Phone, Edit, KeyRound, FileText, Upload, Sparkles, Loader2, Briefcase, Trash2, AlertCircle, RotateCcw
 } from 'lucide-react';
 import { openResumeFile } from '@/services/api/resume-download.js';
 import { PREMIUM_UPGRADE_ENABLED } from '@/utils/features.js';
@@ -18,6 +19,8 @@ interface CandidateProfileCardProps {
   onChangePassword: () => void;
   onReplaceResume: (e: React.ChangeEvent<HTMLInputElement>) => void;
   isReplacingCv: boolean;
+  onAnalyseCv: () => void;
+  isAnalysingCv: boolean;
   onUpgradeProfile: () => void;
   isUpgradingProfile: boolean;
   onDeleteAccount: () => void;
@@ -34,6 +37,8 @@ export function CandidateProfileCard({
   onChangePassword,
   onReplaceResume,
   isReplacingCv,
+  onAnalyseCv,
+  isAnalysingCv,
   onUpgradeProfile,
   isUpgradingProfile,
   onDeleteAccount,
@@ -247,10 +252,23 @@ export function CandidateProfileCard({
                 </h4>
               </div>
 
+              {profile.cvAnalysis?.status === 'FAILED' && (
+                <Alert variant="destructive" className="mb-4">
+                  <AlertCircle className="w-4 h-4" />
+                  <AlertDescription className="space-y-3">
+                    <p>{profile.cvAnalysis.message}</p>
+                    <Button type="button" size="sm" variant="outline" onClick={onAnalyseCv} disabled={isAnalysingCv}>
+                      {isAnalysingCv ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <RotateCcw className="w-4 h-4 mr-2" />}
+                      {isAnalysingCv ? 'Analysing your CV...' : 'Analyse again'}
+                    </Button>
+                  </AlertDescription>
+                </Alert>
+              )}
+
               {profile.skillRatings?.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground bg-muted/20 rounded-xl border border-dashed border-border/60">
                   <p className="text-sm">No skills rated yet.</p>
-                  <p className="text-xs mt-1">Ratings will be generated upon application submission.</p>
+                  <p className="text-xs mt-1">They appear here once your CV has been analysed.</p>
                 </div>
               ) : (
                 <div className="space-y-5">

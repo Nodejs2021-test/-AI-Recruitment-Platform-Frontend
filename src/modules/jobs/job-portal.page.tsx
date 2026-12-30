@@ -199,8 +199,9 @@ export function JobPortalPage() {
     const formData = new FormData();
     formData.append('resume', resumeFile);
     try {
-      await updateCv(formData).unwrap();
-      toast.success('CV uploaded and ready. Submitting your application…');
+      const { parsedData, message } = await updateCv(formData).unwrap();
+      if (parsedData?.analysisStatus === 'FAILED') toast.error(message);
+      else toast.success('CV uploaded and ready. Submitting your application…');
       setResumeRequiredJob(null);
       setResumeFile(null);
       await submitJobApplication(resumeRequiredJob);

@@ -9,10 +9,12 @@ import {
   useGetApplicantSlotsQuery,
   useBookInterviewMutation,
 } from './interviews.api.js';
-import { useGetTestReportQuery } from '@/modules/assessment/assessment.api.js';
+import { useGetTestReportQuery, useRetryReportAnalysisMutation } from '@/modules/assessment/assessment.api.js';
 import { TestReportDetails } from '@/modules/assessment/test-report-details.component.js';
+import type { SkillResult } from '@/modules/assessment/skill-results.component.js';
 import { openResumeFile } from '@/services/api/resume-download.js';
 import { APPLICATION_STATUS_LABELS as statusLabels } from '@/utils/statusConfig.js';
+import { getApiErrorMessage } from '@/utils/api-error.js';
 import { toast } from 'react-toastify';
 import { Button } from '@/components/ui/Button/index.js';
 import { Card, CardContent } from '@/components/ui/Card/index.js';
@@ -58,8 +60,17 @@ export function CandidateDetailsPage() {
   const hasCompletedTest = app?.score !== null || ['ASSESSMENT_COMPLETED', 'ASSESSMENT_QUALIFIED', 'ASSESSMENT_FAILED', 'HR_REVIEW', 'SHORTLISTED', 'INTERVIEW_SCHEDULED', 'SELECTED', 'HIRED'].includes(app?.status);
 
   const { data: testReport, isLoading: isReportLoading } = useGetTestReportQuery(applicationId, {
-    skip: !hasCompletedTest || activeTab !== 'tests',
+    skip: !app || !hasCompletedTest || activeTab === 'scheduler',
   });
+  const [retryReportAnalysis, { isLoading: isRetryingAnalysis }] = useRetryReportAnalysisMutation();
+  const handleRetryAnalysis = async () => {
+    try {
+      await retryReportAnalysis(applicationId).unwrap();
+      toast.success('The AI analysis is ready.');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'The AI analysis could not be created. Please try again.'));
+    }
+  };
 
   const [addNoteTrigger, { isLoading: isAddingNote }] = useAddNoteMutation();
   const addNoteMutation = {
@@ -383,11 +394,24 @@ export function CandidateDetailsPage() {
 
                 <Card>
                   <CardContent className="p-6 space-y-6">
-                    <h3 className="text-lg font-bold">Skills Rating Matrix</h3>
-                    
+                    <div className="space-y-2">
+                      <h3 className="text-lg font-bold">Skills Rating Matrix</h3>
+                      {app.skillReviewNote && (
+                        <p className="text-sm text-muted-foreground"><span className="font-semibold text-foreground">Changed by the candidate:</span> {app.skillReviewNote}</p>
+                      )}
+                      {parsedCvData?.analysisStatus === 'FAILED' && (
+                        <Alert variant="destructive">
+                          <AlertTriangle className="w-4 h-4" />
+                          <AlertDescription>The CV could not be analysed yet, so skills from it may be missing.</AlertDescription>
+                        </Alert>
+                      )}
+                      {skillRatings.length === 0 && <p className="text-sm text-muted-foreground">No skills are available yet.</p>}
+                    </div>
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       {displayedSkills.map((sr: any) => {
                         const displayRating = sr.rating ?? 0;
+                        const tested = testReport?.skillResults?.find((result: SkillResult) => result.skill === sr.skill?.name);
                         return (
                           <div key={sr.id} className="p-3 border rounded-xl bg-muted/10 space-y-2">
                             <div className="flex justify-between items-center text-sm font-bold">
@@ -395,6 +419,11 @@ export function CandidateDetailsPage() {
                               <span className="text-primary">{displayRating}/10</span>
                             </div>
                             <Progress value={displayRating * 10} className="h-1.5" />
+                            {tested && (
+                              <p className="text-xs text-muted-foreground">
+                                {tested.total ? `Test: ${tested.correct} of ${tested.total} correct` : 'Not tested'}
+                              </p>
+                            )}
                           </div>
                         );
                       })}
@@ -477,7 +506,7 @@ export function CandidateDetailsPage() {
                     <AlertDescription>No test report available for this candidate.</AlertDescription>
                   </Alert>
                 ) : (
-                  <TestReportDetails report={testReport} />
+                  <TestReportDetails report={testReport} onRetryAnalysis={handleRetryAnalysis} isRetryingAnalysis={isRetryingAnalysis} />
                 )}
               </div>
             )}
@@ -489,8 +518,8 @@ export function CandidateDetailsPage() {
                     {[
                       { key: 'APPLIED', title: 'Application Submitted', desc: 'Candidate created profile & submitted resume.' },
                       { key: 'CV_ANALYZED', title: 'AI CV Analysis', desc: 'CV parsed into skills, experience, and certifications matrix.' },
-                      { key: 'SKILL_RATED', title: 'Candidate Self-Rating', desc: 'Candidate calibrated skills for adaptive testing.' },
-                      { key: 'ASSESSMENT_COMPLETED', title: 'AI Adaptive Assessment', desc: `Scored ${score !== null ? `${score}%` : 'N/A'}. Recommendation: ${recommendation || 'None'}` },
+                      { key: 'SKILL_RATED', title: 'Skills Reviewed', desc: 'Candidate checked the skills found in the CV.' },
+                      { key: 'ASSESSMENT_COMPLETED', title: 'Skills Assessment', desc: `Scored ${score !== null ? `${score}%` : 'N/A'}. Recommendation: ${recommendation || 'None'}` },
                       { key: 'SHORTLISTED', title: 'Shortlisted for Interview', desc: 'Selected by HR to provide availability slots.' },
                       { key: 'INTERVIEW_SCHEDULED', title: 'Interview Confirmed', desc: 'Meeting slot confirmed by HR.' },
                     ].map((step, idx) => {

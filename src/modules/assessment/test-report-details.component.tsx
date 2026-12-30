@@ -6,14 +6,18 @@ import { Button } from '@/components/ui/Button/index.js';
 import {
   CheckCircle2, XCircle, HelpCircle, Check, X,
   ShieldAlert, Lightbulb, TrendingUp, BrainCircuit, Filter,
-  ArrowLeft, ArrowRight
+  ArrowLeft, ArrowRight, Loader2, RotateCcw
 } from 'lucide-react';
+import { SkillResults, type SkillResult } from './skill-results.component.js';
 
 interface TestReportDetailsProps {
   report: any;
+  /** Given only to people who may ask for the AI analysis again. */
+  onRetryAnalysis?: () => void;
+  isRetryingAnalysis?: boolean;
 }
 
-export function TestReportDetails({ report = {} }: TestReportDetailsProps) {
+export function TestReportDetails({ report = {}, onRetryAnalysis, isRetryingAnalysis }: TestReportDetailsProps) {
   const summary = report?.summary || {
     passFailStatus: (report?.finalScore ?? 0) >= 50 ? 'QUALIFIED' : 'DISQUALIFIED',
     testDate: report?.createdAt || new Date().toISOString(),
@@ -45,6 +49,8 @@ export function TestReportDetails({ report = {} }: TestReportDetailsProps) {
     detailedFeedback: report?.detailedFeedback || '',
   };
 
+  const hasAiAnalysis = aiSkillAnalysis.available ?? aiSkillAnalysis.strengths.length > 0;
+  const skillResults: SkillResult[] = report?.skillResults || [];
   const questions = report?.questions || [];
 
   const isQualified = summary.passFailStatus === 'QUALIFIED';
@@ -122,7 +128,7 @@ export function TestReportDetails({ report = {} }: TestReportDetailsProps) {
             <HelpCircle className="w-4 h-4 text-primary" /> Question Review ({questions.length})
           </TabsTrigger>
           <TabsTrigger value="skills" className="font-bold text-xs py-2 gap-1.5">
-            <BrainCircuit className="w-4 h-4 text-primary" /> AI Skill Matrix
+            <BrainCircuit className="w-4 h-4 text-primary" /> Skill Results
           </TabsTrigger>
         </TabsList>
 
@@ -358,8 +364,22 @@ export function TestReportDetails({ report = {} }: TestReportDetailsProps) {
           )}
         </TabsContent>
 
-        {/* Tab 2: AI Skill Matrix (Zero Skill Table) */}
+        {/* Tab 2: results per skill, then the AI analysis */}
         <TabsContent value="skills" className="space-y-4 pt-3 mt-0">
+          {skillResults.length > 0 && <SkillResults results={skillResults} />}
+          {!hasAiAnalysis ? (
+            <Card>
+              <CardContent className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-muted-foreground">AI analysis isn't available yet. The score and answers are complete without it.</p>
+                {onRetryAnalysis && (
+                  <Button type="button" size="sm" variant="outline" onClick={onRetryAnalysis} disabled={isRetryingAnalysis}>
+                    {isRetryingAnalysis ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <RotateCcw className="w-4 h-4 mr-2" />}
+                    {isRetryingAnalysis ? 'Analysing...' : 'Try again'}
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+          ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <Card className="bg-green-500/5 border-green-500/20">
               <CardContent className="p-4 sm:p-5 space-y-3">
@@ -375,7 +395,7 @@ export function TestReportDetails({ report = {} }: TestReportDetailsProps) {
                       </li>
                     ))
                   ) : (
-                    <li className="text-xs text-muted-foreground">General technical competency displayed.</li>
+                    <li className="text-xs text-muted-foreground">None listed.</li>
                   )}
                 </ul>
               </CardContent>
@@ -395,12 +415,13 @@ export function TestReportDetails({ report = {} }: TestReportDetailsProps) {
                       </li>
                     ))
                   ) : (
-                    <li className="text-xs text-muted-foreground">No critical weakness identified.</li>
+                    <li className="text-xs text-muted-foreground">None listed.</li>
                   )}
                 </ul>
               </CardContent>
             </Card>
           </div>
+          )}
         </TabsContent>
       </Tabs>
     </div>

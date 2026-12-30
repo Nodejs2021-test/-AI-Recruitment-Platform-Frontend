@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
+import { getApiErrorMessage, isAiError } from '@/utils/api-error.js';
 import { 
   VideoOff, Mic, Camera, ArrowRight, CheckCircle2, 
   Loader2, BrainCircuit, AlertCircle, Volume2, Code, FileText, Square
@@ -53,6 +54,8 @@ export function VideoInterviewPage() {
   // Hands-Free Auto-Advance States
   const [autoCountdown, setAutoCountdown] = useState<number | null>(null);
   const [autoPaused, setAutoPaused] = useState(false);
+  // Answers the server already has, while the AI could not deliver the next question
+  const [heldAnswers, setHeldAnswers] = useState<{ answers: QuestionAnswer[]; message: string } | null>(null);
 
   const [inactiveStatus, setInactiveStatus] = useState<string | null>(null);
   const [checkingStatus, setCheckingStatus] = useState(true);
@@ -267,7 +270,7 @@ export function VideoInterviewPage() {
       if (currentIdx >= loadedQuestions.length) {
         // The last answer was saved, but its follow-up question never arrived.
         setCurrentIndex(loadedQuestions.length - 1);
-        await advanceInterview(loadedAnswers, loadedQuestions);
+        await advanceOrHold(loadedAnswers, loadedQuestions);
         return;
       }
       setCurrentIndex(currentIdx);
@@ -421,7 +424,7 @@ export function VideoInterviewPage() {
 
   // Handle Question Navigation
   const handleNextQuestion = async () => {
-    if (!currentAnswer.trim() || submitting || answersToSubmit) {
+    if (!currentAnswer.trim() || submitting || answersToSubmit || heldAnswers) {
       return;
     }
 
@@ -444,13 +447,32 @@ export function VideoInterviewPage() {
 
     try {
       await advanceInterview(updatedAnswers, questions);
-    } catch (err: any) {
-      console.error('Failed to progress to next question:', err);
-      toast.error('Your answer was not sent. Check your connection, then send it again.');
+    } catch (err) {
+      if (isAiError(err)) {
+        holdInterview(updatedAnswers, err);
+        return;
+      }
+      toast.error(getApiErrorMessage(err, 'Your answer was not sent. Check your connection, then send it again.'));
       // Keep the answer, and wait for the candidate instead of resending in a loop
       setAnswers(answers);
       setCurrentAnswer(candidateAnswer);
       setAutoPaused(true);
+    }
+  };
+
+  // The answers are saved on the server, so only the next question has to be requested again
+  const holdInterview = (savedAnswers: QuestionAnswer[], err: unknown) => {
+    const message = getApiErrorMessage(err, 'The next question could not be loaded. Check your connection and try again.');
+    setHeldAnswers({ answers: savedAnswers, message });
+    toast.error(message);
+  };
+
+  const advanceOrHold = async (savedAnswers: QuestionAnswer[], askedQuestions: string[]) => {
+    try {
+      await advanceInterview(savedAnswers, askedQuestions);
+      setHeldAnswers(null);
+    } catch (err) {
+      holdInterview(savedAnswers, err);
     }
   };
 
@@ -497,7 +519,7 @@ export function VideoInterviewPage() {
   useEffect(() => {
     setAutoCountdown(null);
 
-    if (!started || finished || submitting || isAiSpeaking || answersToSubmit) return;
+    if (!started || finished || submitting || isAiSpeaking || answersToSubmit || heldAnswers) return;
     if (autoPaused) return;
 
     const textLength = currentAnswer.trim().length;
@@ -509,7 +531,7 @@ export function VideoInterviewPage() {
     }, SILENCE_MS);
 
     return () => clearTimeout(timer);
-  }, [currentAnswer, started, finished, submitting, isAiSpeaking, autoPaused, answersToSubmit]);
+  }, [currentAnswer, started, finished, submitting, isAiSpeaking, autoPaused, answersToSubmit, heldAnswers]);
 
   // Countdown timer: 3 -> 2 -> 1 -> trigger auto advance
   useEffect(() => {
@@ -846,7 +868,7 @@ export function VideoInterviewPage() {
                   </div>
 
                   {/* Response Input Area */}
-                  {responseMode === 'voice' ? (
+                  {heldAnswers ? null : responseMode === 'voice' ? (
                     <div className="space-y-2">
                       <div className="flex justify-between items-center">
                         <label className="text-xs font-bold text-zinc-400 flex items-center gap-1.5">
@@ -907,6 +929,17 @@ export function VideoInterviewPage() {
                     </div>
                   )}
 
+                  {!submitting && heldAnswers && (
+                    <div role="alert" className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <span className="text-xs font-bold text-red-300">
+                        {heldAnswers.message} Your answers so far are saved.
+                      </span>
+                      <Button size="sm" onClick={() => void advanceOrHold(heldAnswers.answers, questions)} className="shrink-0 font-bold">
+                        Try again
+                      </Button>
+                    </div>
+                  )}
+
                   {!submitting && answersToSubmit && (
                     <div role="alert" className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <span className="text-xs font-bold text-red-300">
@@ -937,7 +970,7 @@ export function VideoInterviewPage() {
                     </div>
                   )}
 
-                  {!submitting && autoPaused && (
+                  {!submitting && !heldAnswers && autoPaused && (
                     <div className="p-3.5 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2 min-w-0">
                         <AlertCircle className="w-4 h-4 text-purple-400 shrink-0" />
@@ -970,7 +1003,7 @@ export function VideoInterviewPage() {
                     </div>
                   )}
 
-                  {autoCountdown === null && !autoPaused && !isAiSpeaking && !submitting && !answersToSubmit && (
+                  {autoCountdown === null && !autoPaused && !isAiSpeaking && !submitting && !answersToSubmit && !heldAnswers && (
                     <p className="text-[11px] font-semibold text-zinc-500 text-center">
                       Auto-advance active: stop speaking or typing for 3 seconds to send response.
                     </p>

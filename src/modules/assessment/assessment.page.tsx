@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { Button } from '@/components/ui/Button/index.js';
@@ -7,15 +7,16 @@ import { Progress } from '@/components/ui/Loader/index.js';
 import { Badge } from '@/components/ui/Badge/index.js';
 import { Alert, AlertDescription } from '@/components/ui/Alert/index.js';
 import { 
-  Timer, CheckCircle2, ArrowRight, ArrowLeft, BrainCircuit, AlertCircle, HelpCircle
+  Timer, CheckCircle2, ArrowRight, ArrowLeft, BrainCircuit, AlertCircle, HelpCircle, Loader2, RotateCcw
 } from 'lucide-react';
 import {
   useStartAssessmentMutation,
   useSaveAnswerMutation,
   useSubmitAssessmentMutation,
-  useLazyGetAssessmentQuestionsQuery,
 } from './assessment.api.js';
 import { Whiteboard } from './whiteboard.component.js';
+import { SkillResults, type SkillResult } from './skill-results.component.js';
+import { getApiErrorMessage, isAiError } from '@/utils/api-error.js';
 
 interface Question {
   id: number;
@@ -44,6 +45,8 @@ export function AssessmentPage() {
   const [submitting, setSubmitting] = useState(false);
   const [finished, setFinished] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [generationFailed, setGenerationFailed] = useState(false);
+  const [skillResults, setSkillResults] = useState<SkillResult[]>([]);
 
   const [totalQuestions, setTotalQuestions] = useState(0);
   // Answers that have not reached the server yet
@@ -63,70 +66,51 @@ export function AssessmentPage() {
   const [startAssessment] = useStartAssessmentMutation();
   const [saveAnswer] = useSaveAnswerMutation();
   const [submitAssessment] = useSubmitAssessmentMutation();
-  const [getAssessmentQuestions] = useLazyGetAssessmentQuestionsQuery();
 
   const hasFetchedRef = useRef(false);
+
+  // Starts the test, or continues it. The server answers only when the questions are ready.
+  const loadExam = useCallback(async () => {
+    if (!applicationId) {
+      setErrorMsg('No application ID provided');
+      setLoading(false);
+      return;
+    }
+    toast.dismiss(); // earlier messages would cover the first question on a phone
+    setErrorMsg('');
+    setLoading(true);
+    try {
+      const data = await startAssessment(applicationId).unwrap();
+      setQuestions(data.questions || []);
+      setStartTime(data.startTime);
+      setAssessmentId(data.assessmentId);
+      setTotalQuestions(data.totalQuestions ?? (data.questions || []).length);
+      if (data.durationMinutes) {
+        setDurationMinutes(data.durationMinutes);
+        setTimeLeft(data.durationMinutes * 60);
+      }
+
+      const saved: Record<number, string> = {};
+      (data.savedAnswers || []).forEach((answer: any) => { saved[answer.questionId] = answer.selectedOption; });
+      // Answers given here win over saved ones: a newer choice may still be on its way.
+      latestAnswersRef.current = { ...saved, ...latestAnswersRef.current };
+      setAnswers(latestAnswersRef.current);
+      toast.success('Your assessment is ready. The timer is running.');
+    } catch (err) {
+      const message = getApiErrorMessage(err, 'Your assessment could not be loaded. Check your connection and try again.');
+      setErrorMsg(message);
+      setGenerationFailed(isAiError(err));
+      toast.error(message);
+    } finally {
+      setLoading(false);
+    }
+  }, [applicationId, startAssessment]);
 
   useEffect(() => {
     if (hasFetchedRef.current) return;
     hasFetchedRef.current = true;
-
-    const fetchExam = async () => {
-      try {
-        if (!applicationId) {
-          setErrorMsg('No application ID provided');
-          setLoading(false);
-          return;
-        }
-
-        const data = await startAssessment(applicationId).unwrap();
-        setQuestions(data.questions || []);
-        setStartTime(data.startTime);
-        setAssessmentId(data.assessmentId);
-        setTotalQuestions(data.totalQuestions ?? (data.questions || []).length);
-        if (data.durationMinutes) {
-          setDurationMinutes(data.durationMinutes);
-          setTimeLeft(data.durationMinutes * 60);
-        }
-
-        const saved = data.savedAnswers || [];
-        const ansObj: Record<number, string> = {};
-        saved.forEach((a: any) => {
-          ansObj[a.questionId] = a.selectedOption;
-        });
-        setAnswers(ansObj);
-        latestAnswersRef.current = ansObj;
-
-        setLoading(false);
-        toast.success('Your assessment has started. Please answer all questions carefully.');
-      } catch (err: any) {
-        console.error(err);
-        setErrorMsg(err.data?.error || err.error || 'Failed to load assessment. Verify you are logged in.');
-        setLoading(false);
-      }
-    };
-
-    fetchExam();
-  }, [applicationId]);
-
-  // Load the remaining questions while the candidate answers the first ones
-  useEffect(() => {
-    if (!assessmentId || finished || questions.length >= totalQuestions) return;
-
-    const interval = setInterval(async () => {
-      try {
-        const res = await getAssessmentQuestions(assessmentId).unwrap();
-        if (res && res.questions && res.questions.length > questions.length) {
-          setQuestions(res.questions);
-        }
-      } catch (e) {
-        console.error('Background question prefetch error:', e);
-      }
-    }, 2000);
-
-    return () => clearInterval(interval);
-  }, [assessmentId, finished, questions.length, totalQuestions, getAssessmentQuestions]);
-
+    void loadExam();
+  }, [loadExam]);
 
   const autoSubmitRef = useRef<() => void>(() => {});
   useEffect(() => { autoSubmitRef.current = handleAutoSubmit; });
@@ -235,7 +219,8 @@ export function AssessmentPage() {
         setSubmitError('Some answers are not saved yet. Check your connection, then submit again.');
         return;
       }
-      await submitAssessment({ assessmentId: assessmentId! }).unwrap();
+      const result = await submitAssessment({ assessmentId: assessmentId! }).unwrap();
+      setSkillResults(result?.skillResults ?? []);
       finishedRef.current = true;
       setFinished(true);
       toast.success('Assessment submitted successfully.');
@@ -257,10 +242,13 @@ export function AssessmentPage() {
   if (loading) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-background">
-        <div className="flex flex-col items-center space-y-4">
-          <BrainCircuit className="w-16 h-16 text-primary animate-pulse" />
-          <h2 className="text-xl font-bold text-muted-foreground">Configuring adaptive AI questionnaire...</h2>
-          <Progress value={66} className="w-64" />
+        <div role="status" aria-busy="true" className="flex max-w-md flex-col items-center space-y-4 p-6 text-center">
+          <Loader2 className="w-12 h-12 text-primary animate-spin motion-reduce:animate-none" />
+          <h1 className="text-xl font-bold text-foreground">Preparing your assessment</h1>
+          <p className="text-sm text-muted-foreground">
+            New questions are written for every candidate, which can take a minute or two. Please keep this page open.
+          </p>
+          <p className="text-sm font-semibold text-foreground">The timer starts when your questions are ready.</p>
         </div>
       </div>
     );
@@ -274,9 +262,19 @@ export function AssessmentPage() {
             <AlertCircle className="w-4 h-4" />
             <AlertDescription>{errorMsg}</AlertDescription>
           </Alert>
-          <Button className="mt-4 font-bold" onClick={() => navigate('/candidate-dashboard')}>
-            Go Back
-          </Button>
+          {generationFailed && (
+            <p className="mt-4 text-sm text-muted-foreground">Your assessment has not started and no attempt was used.</p>
+          )}
+          <div className="mt-4 flex flex-wrap gap-3">
+            {applicationId && (
+              <Button className="font-bold" onClick={() => void loadExam()}>
+                <RotateCcw className="w-4 h-4 mr-2" /> Try again
+              </Button>
+            )}
+            <Button variant="outline" className="font-bold" onClick={() => navigate('/candidate-dashboard')}>
+              Go Back
+            </Button>
+          </div>
         </div>
       </div>
     );
@@ -285,7 +283,7 @@ export function AssessmentPage() {
   // Candidate Completion Screen (Exclusive clean view: NO Score/Pass-Fail banner)
   if (finished) {
     return (
-      <div className="min-h-screen h-screen bg-background flex items-center justify-center p-4 overflow-hidden">
+      <div className="min-h-screen bg-background flex items-center justify-center p-4">
         <div className="w-full max-w-2xl">
           <Card className="relative overflow-hidden border-none shadow-2xl p-8 text-center bg-card">
             <div className="absolute -top-32 -right-32 w-96 h-96 rounded-full blur-[100px] opacity-20 pointer-events-none bg-primary" />
@@ -299,6 +297,12 @@ export function AssessmentPage() {
             </div>
 
             <CardContent className="p-4 relative z-10 text-center">
+              {skillResults.length > 0 && (
+                <div className="mb-6 space-y-3">
+                  <h2 className="text-lg font-bold">Your results by skill</h2>
+                  <SkillResults results={skillResults} />
+                </div>
+              )}
               <p className="text-sm text-muted-foreground mb-8">
                 Your assessment responses have been recorded and sent to the recruitment team for review.
               </p>
@@ -336,7 +340,7 @@ export function AssessmentPage() {
             </div>
             <div>
               <h1 className="font-extrabold text-sm sm:text-lg text-foreground leading-tight">AI Assessment</h1>
-              <p className="text-[10px] sm:text-xs font-bold text-muted-foreground">Q {currentIndex + 1} of {totalQuestions}</p>
+              <p className="text-xs font-bold text-muted-foreground">{currentQuestion?.skill} · Question {currentIndex + 1} of {totalQuestions}</p>
             </div>
           </div>
 
@@ -467,14 +471,19 @@ export function AssessmentPage() {
                 >
                   {submitting ? 'Evaluating...' : 'Submit Assessment'} <CheckCircle2 className="w-4 h-4" />
                 </Button>
+              ) : isLastLoaded ? (
+                // Only a test started by an earlier version can still lack questions.
+                <Button size="lg" onClick={() => void loadExam()} className="font-bold rounded-xl px-8 text-sm">
+                  Load remaining questions
+                </Button>
               ) : (
                 <Button
                   size="lg"
                   onClick={() => setCurrentIndex(prev => Math.min(questions.length - 1, prev + 1))}
-                  disabled={!selectedOption || isLastLoaded}
+                  disabled={!selectedOption}
                   className="font-bold rounded-xl px-8 bg-primary hover:bg-primary/90 text-primary-foreground flex items-center gap-2 text-sm shadow-md disabled:opacity-50"
                 >
-                  {isLastLoaded ? 'Preparing next question...' : 'Confirm & Next'} <ArrowRight className="w-4 h-4" />
+                  Confirm & Next <ArrowRight className="w-4 h-4" />
                 </Button>
               )}
             </div>

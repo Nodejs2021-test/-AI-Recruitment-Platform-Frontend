@@ -1,13 +1,16 @@
 import { Button } from '@/components/ui/Button/index.js';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/Modal/index.js';
 import { Progress } from '@/components/ui/Loader/index.js';
-import { Sparkles } from 'lucide-react';
+import { Alert, AlertDescription } from '@/components/ui/Alert/index.js';
+import { AlertCircle, RotateCcw, Sparkles } from 'lucide-react';
 
 interface CandidateFeedbackModalProps {
   feedbackApp: any;
   onClose: () => void;
   loadingFeedback: boolean;
   rejectionFeedback: string;
+  errorMessage: string;
+  onRetry: () => void;
 }
 
 export function CandidateFeedbackModal({
@@ -15,6 +18,8 @@ export function CandidateFeedbackModal({
   onClose,
   loadingFeedback,
   rejectionFeedback,
+  errorMessage,
+  onRetry,
 }: CandidateFeedbackModalProps) {
   const renderRejectionFeedback = (text: string) => {
     if (!text) return null;
@@ -86,6 +91,16 @@ export function CandidateFeedbackModal({
               <Progress value={50} className="w-64 animate-pulse" />
               <p className="text-sm font-bold text-muted-foreground">Analyzing application & generating feedback report...</p>
             </div>
+          ) : errorMessage ? (
+            <Alert variant="destructive">
+              <AlertCircle className="w-4 h-4" />
+              <AlertDescription className="space-y-3">
+                <p>{errorMessage}</p>
+                <Button type="button" size="sm" variant="outline" onClick={onRetry}>
+                  <RotateCcw className="w-4 h-4 mr-2" /> Try again
+                </Button>
+              </AlertDescription>
+            </Alert>
           ) : (
             <div className="bg-muted/20 border rounded-xl p-6">
               {renderRejectionFeedback(rejectionFeedback)}

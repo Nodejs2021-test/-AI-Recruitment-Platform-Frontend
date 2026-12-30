@@ -25,6 +25,7 @@ import { JobFormModal } from './job-form-modal.component.js';
 import { InterviewReminderModal } from './interview-reminder-modal.component.js';
 import { InterviewRequestActions } from './interview-request-actions.component.js';
 import { formatInterviewStart, formatTimeZone, getInterviewDay, getLocalDateInputValue } from './interview-time.js';
+import { getApiErrorMessage } from '@/utils/api-error.js';
 import { APPLICATION_STATUS_LABELS, getStatusBadgeClass } from '@/utils/statusConfig.js';
 import { useDebouncedValue } from '@/utils/use-debounced-value.js';
 import { Button } from '@/components/ui/Button/index.js';
@@ -262,7 +263,9 @@ export function HRDashboardPage() {
         setJobModalTab('manual');
         toast.success('JD parsed successfully. Form auto-filled!');
       } catch (err: any) {
-        setJobFormError(err.data?.error || 'Failed to parse JD. Please try again or create manually.');
+        const message = getApiErrorMessage(err, 'Failed to parse JD. Please try again or create manually.');
+        setJobFormError(message);
+        toast.error(message);
       }
     },
     isPending: isParsingJd,
@@ -1294,7 +1297,7 @@ We look forward to speaking with you!`,
       <InterviewReminderModal
         isDetailsModalOpen={isDetailsModalOpen}
         onOpenChange={setIsDetailsModalOpen}
-        selectedInterview={selectedInterview}
+        selectedInterview={scheduledInterviews.find((interview) => interview.id === selectedInterview?.id) ?? selectedInterview}
         reminderForm={reminderForm}
         setReminderForm={setReminderForm}
         onSendReminder={handleSendReminder}
