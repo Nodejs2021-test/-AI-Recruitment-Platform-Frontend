@@ -31,7 +31,7 @@ test('a finished evaluation is shown as before', () => {
   expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
 });
 
-const report = { aiSkillAnalysis: { available: false, strengths: [], areasForImprovement: [] }, skillResults: [{ skill: 'SQL', correct: 1, total: 2, rating: 5, cvRating: 8 }] };
+const report = { aiSkillAnalysis: { available: false, strengths: [], areasForImprovement: [] }, skillResults: [{ skill: 'SQL', correct: 1, total: 2, rating: 5, candidateRating: 8 }] };
 const openSkills = () => fireEvent.mouseDown(screen.getByRole('tab', { name: 'Skill Results' }), { button: 0 });
 
 test('a report without AI analysis shows results and only lets HR ask for it again', () => {

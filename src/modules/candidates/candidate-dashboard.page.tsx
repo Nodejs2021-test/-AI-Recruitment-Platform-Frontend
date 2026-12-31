@@ -48,6 +48,8 @@ import {
 import { DashboardLayout, type NavItem } from '@/components/layout/DashboardLayout.js';
 import { getResumeFileError } from '@/utils/resume-file.js';
 import { getApiErrorMessage } from '@/utils/api-error.js';
+import { Stars } from '@/components/ui/StarRating/index.js';
+import { toStars } from '@/utils/star-rating.js';
 import { categorizeSkills } from './skill-categories.js';
 import {
   getBrowserTimeZone,
@@ -427,11 +429,11 @@ export function CandidateDashboardPage() {
     mutate: async (data: { applicationId: number; ratings: { skillName: string; rating: number }[] }) => {
       try {
         await rateSkillsTrigger(data).unwrap();
-        toast.success('Your skills are saved.');
+        toast.success('Your ratings are saved.');
         setRatingApp(null);
         navigate(`/assessment/${data.applicationId}`);
       } catch (error: any) {
-        toast.error(error.data?.error || 'Your skills could not be saved. Please try again.');
+        toast.error(error.data?.error || 'Your ratings could not be saved. Please try again.');
       }
     },
     isPending: isRatingSkills,
@@ -679,12 +681,12 @@ export function CandidateDashboardPage() {
                                     <p className="text-sm text-muted-foreground mb-3">
                                       {profile?.cvAnalysis?.status === 'FAILED' && getAppStep(app) === 1
                                         ? 'Your application was received, but your CV could not be analysed yet. Open your skills to try again or to add them yourself.'
-                                        : 'Your skills were read from your CV. Review them before you start the assessment.'}
+                                        : 'Your skills were read from your CV. Rate them from 1 to 5 stars before you start the assessment.'}
                                     </p>
                                   )}
                                   {getAppStep(app) === 1 && (
                                     <Button size="sm" onClick={() => setRatingApp(app)} className="font-bold w-full sm:w-auto h-auto py-2 whitespace-normal text-xs">
-                                      Review Skills to Continue
+                                      Rate Skills to Continue
                                     </Button>
                                   )}
                                 </div>,
@@ -698,11 +700,24 @@ export function CandidateDashboardPage() {
                                   {app.status === 'SKILL_RATED' && (
                                     <div>
                                       <p className="text-sm text-muted-foreground mb-3">
-                                        Your skills are saved. The assessment has 10 questions, and its timer starts when they are ready.
+                                        Your ratings are saved. The assessment has 10 questions about these skills, and its timer starts when they are ready.
                                       </p>
+                                      <ul aria-label="Your skill ratings" className="mb-4 flex flex-wrap gap-2">
+                                        {(app.skill_ratings ?? []).map((row: any) => (
+                                          <li key={row.id} className="flex items-center gap-2 rounded-lg border bg-background px-3 py-1.5 text-sm font-semibold">
+                                            <span className="break-words">{row.skill?.name}</span>
+                                            <Stars value={toStars(row.rating)} />
+                                          </li>
+                                        ))}
+                                      </ul>
+                                      <div className="flex flex-col gap-2 sm:flex-row">
                                       <Button onClick={() => navigate(`/assessment/${app.id}`)} className="font-bold w-full sm:w-auto h-auto py-2 whitespace-normal text-xs sm:text-sm">
                                         <Play className="w-4 h-4 mr-2 shrink-0" /> Launch Test
                                       </Button>
+                                      <Button variant="outline" onClick={() => setRatingApp(app)} className="font-bold w-full sm:w-auto h-auto py-2 text-xs sm:text-sm">
+                                        Change Ratings
+                                      </Button>
+                                      </div>
                                     </div>
                                   )}
                                   {app.status === 'ASSESSMENT_PENDING' && (

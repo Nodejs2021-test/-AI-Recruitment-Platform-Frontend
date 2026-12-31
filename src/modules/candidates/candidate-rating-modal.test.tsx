@@ -1,15 +1,15 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { CandidateRatingModal } from './candidate-rating-modal.component.js';
 import { categorizeSkills } from './skill-categories.js';
 
 const analysed = { status: 'COMPLETED' as const, message: null, skills: [{ name: 'React', rating: 8 }, { name: 'Docker', rating: 4 }] };
-const setup = (cvAnalysis: any) => {
+const setup = (cvAnalysis: any, application = {}) => {
   const onSave = vi.fn();
   const onAnalyse = vi.fn();
   render(
     <CandidateRatingModal
-      ratingApp={{ id: 5, job: { requiredSkills: ['SQL'] } }}
+      ratingApp={{ id: 5, job: { requiredSkills: ['SQL'] }, ...application }}
       cvAnalysis={cvAnalysis}
       onClose={() => {}} onSave={onSave} isPending={false} onAnalyse={onAnalyse} isAnalysing={false}
     />
@@ -20,29 +20,44 @@ const add = (name: string) => {
   fireEvent.change(screen.getByRole('textbox', { name: 'Add a skill' }), { target: { value: name } });
   fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 };
+const rate = (skill: string, stars: number) =>
+  fireEvent.click(within(screen.getByRole('group', { name: `Rate ${skill}` })).getByRole('button', { name: `${stars} of 5 stars` }));
 const start = () => screen.getByRole('button', { name: 'Start Assessment' }) as HTMLButtonElement;
 
 afterEach(cleanup);
 
-test('CV ratings are fixed, while own skills are added with a rating and wrong ones removed', () => {
+test('each skill is rated on its own and unrated skills are left out', () => {
   const { onSave } = setup(analysed);
-  expect(screen.getByText('CV rating 8/10')).toBeTruthy();
-  expect(screen.queryByRole('group')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Remove Docker' }));
+  expect(screen.getByText('Estimate from your CV: 4 of 5')).toBeTruthy();
+  expect(start().disabled).toBe(true);
   add('react'); // already listed
   add('Rust');
-  expect(start().disabled).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: '3 of 5 stars' }));
+  rate('Rust', 3);
+  rate('React', 5);
+  rate('Docker', 2);
+  rate('Docker', 2); // choosing the same star again clears it
+  expect(screen.getByText('2 of 3 skills rated')).toBeTruthy();
   fireEvent.click(start());
-  expect(onSave).toHaveBeenCalledWith([{ skillName: 'React', rating: 8 }, { skillName: 'Rust', rating: 6 }]);
+  expect(onSave).toHaveBeenCalledWith([{ skillName: 'Rust', rating: 6 }, { skillName: 'React', rating: 10 }]);
 });
 
-test('a removed CV skill comes back with its CV rating', () => {
+test('a removed skill can be added again and rated', () => {
   const { onSave } = setup(analysed);
   fireEvent.click(screen.getByRole('button', { name: 'Remove Docker' }));
   add('docker');
+  rate('Docker', 1);
   fireEvent.click(start());
-  expect(onSave).toHaveBeenCalledWith([{ skillName: 'React', rating: 8 }, { skillName: 'Docker', rating: 4 }]);
+  expect(onSave).toHaveBeenCalledWith([{ skillName: 'Docker', rating: 2 }]);
+});
+
+test('saved ratings are shown again and can be changed', () => {
+  const saved = [{ rating: 4, skill: { name: 'React' } }, { rating: 6, skill: { name: 'Rust' } }];
+  const { onSave } = setup(analysed, { status: 'SKILL_RATED', skill_ratings: saved });
+  const pressed = (skill: string) => within(screen.getByRole('group', { name: `Rate ${skill}` })).getByRole('button', { pressed: true }).getAttribute('aria-label');
+  expect([pressed('React'), pressed('Rust')]).toEqual(['2 of 5 stars', '3 of 5 stars']);
+  rate('React', 4);
+  fireEvent.click(start());
+  expect(onSave).toHaveBeenCalledWith([{ skillName: 'Rust', rating: 6 }, { skillName: 'React', rating: 8 }]);
 });
 
 test('after a failed analysis the candidate can repeat it or add skills by hand', () => {

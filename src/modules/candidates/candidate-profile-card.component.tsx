@@ -3,6 +3,8 @@ import { Card, CardContent } from '@/components/ui/Card/index.js';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Tabs/index.js';
 import { Avatar, AvatarFallback } from '@/components/ui/Avatar/index.js';
 import { Alert, AlertDescription } from '@/components/ui/Alert/index.js';
+import { Stars } from '@/components/ui/StarRating/index.js';
+import { toStars } from '@/utils/star-rating.js';
 import { Badge } from '@/components/ui/Badge/index.js';
 import { Progress } from '@/components/ui/Loader/index.js';
 import { 
@@ -300,8 +302,7 @@ export function CandidateProfileCard({
                                   }`}
                               >
                                 <span>{sr.skill?.name || sr.skillName}</span>
-                                <span className="opacity-40">•</span>
-                                <span className="font-bold">{displayRating}/10</span>
+                                <Stars value={toStars(displayRating)} />
                               </Badge>
                             );
                           })}

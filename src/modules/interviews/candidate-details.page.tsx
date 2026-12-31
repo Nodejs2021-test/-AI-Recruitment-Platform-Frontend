@@ -21,6 +21,8 @@ import { Card, CardContent } from '@/components/ui/Card/index.js';
 import { Input } from '@/components/ui/Input/index.js';
 import { Label } from '@/components/ui/Label/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/Select/index.js';
+import { Stars } from '@/components/ui/StarRating/index.js';
+import { MAX_STARS, toStars } from '@/utils/star-rating.js';
 import { Badge } from '@/components/ui/Badge/index.js';
 import { Alert, AlertDescription } from '@/components/ui/Alert/index.js';
 import { Progress } from '@/components/ui/Loader/index.js';
@@ -396,6 +398,11 @@ export function CandidateDetailsPage() {
                   <CardContent className="p-6 space-y-6">
                     <div className="space-y-2">
                       <h3 className="text-lg font-bold">Skills Rating Matrix</h3>
+                      {skillRatings.length > 0 && (
+                        <p className="text-sm text-muted-foreground">
+                          {app.skillsRated ? "Stars are the candidate's own ratings." : 'The candidate has not rated these skills yet. Stars are estimates from the CV.'}
+                        </p>
+                      )}
                       {app.skillReviewNote && (
                         <p className="text-sm text-muted-foreground"><span className="font-semibold text-foreground">Changed by the candidate:</span> {app.skillReviewNote}</p>
                       )}
@@ -410,15 +417,18 @@ export function CandidateDetailsPage() {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       {displayedSkills.map((sr: any) => {
-                        const displayRating = sr.rating ?? 0;
                         const tested = testReport?.skillResults?.find((result: SkillResult) => result.skill === sr.skill?.name);
                         return (
                           <div key={sr.id} className="p-3 border rounded-xl bg-muted/10 space-y-2">
                             <div className="flex justify-between items-center text-sm font-bold">
                               <span>{sr.skill?.name || sr.skillName}</span>
-                              <span className="text-primary">{displayRating}/10</span>
+                              <Stars value={toStars(sr.rating)} />
                             </div>
-                            <Progress value={displayRating * 10} className="h-1.5" />
+                            {app.skillsRated && (
+                              <p className="text-xs text-muted-foreground">
+                                {sr.cvRating ? `Estimate from the CV: ${toStars(sr.cvRating)} of ${MAX_STARS}` : 'No estimate from the CV'}
+                              </p>
+                            )}
                             {tested && (
                               <p className="text-xs text-muted-foreground">
                                 {tested.total ? `Test: ${tested.correct} of ${tested.total} correct` : 'Not tested'}
@@ -518,7 +528,7 @@ export function CandidateDetailsPage() {
                     {[
                       { key: 'APPLIED', title: 'Application Submitted', desc: 'Candidate created profile & submitted resume.' },
                       { key: 'CV_ANALYZED', title: 'AI CV Analysis', desc: 'CV parsed into skills, experience, and certifications matrix.' },
-                      { key: 'SKILL_RATED', title: 'Skills Reviewed', desc: 'Candidate checked the skills found in the CV.' },
+                      { key: 'SKILL_RATED', title: 'Skills Rated', desc: 'Candidate rated their own skills from 1 to 5 stars.' },
                       { key: 'ASSESSMENT_COMPLETED', title: 'Skills Assessment', desc: `Scored ${score !== null ? `${score}%` : 'N/A'}. Recommendation: ${recommendation || 'None'}` },
                       { key: 'SHORTLISTED', title: 'Shortlisted for Interview', desc: 'Selected by HR to provide availability slots.' },
                       { key: 'INTERVIEW_SCHEDULED', title: 'Interview Confirmed', desc: 'Meeting slot confirmed by HR.' },

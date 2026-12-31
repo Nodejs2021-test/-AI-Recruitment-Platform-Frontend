@@ -9,8 +9,8 @@ import { AssessmentPage } from './assessment.page.js';
 
 const question = (id: number) => ({ id, questionText: `Question ${id}`, options: ['Yes', 'No'], skill: 'SQL', difficulty: 'Easy' });
 const skillResults = [
-  { skill: 'SQL', correct: 1, total: 2, rating: 5, cvRating: 8 },
-  { skill: 'Docker', correct: null, total: 0, rating: null, cvRating: 3 },
+  { skill: 'SQL', correct: 1, total: 2, rating: 5, candidateRating: 8 },
+  { skill: 'Docker', correct: null, total: 0, rating: null, candidateRating: 3 },
 ];
 let startError: { status: number; data: any } | null;
 let saveStatus: number;
@@ -47,7 +47,7 @@ test('questions are grouped by skill and the last one can be submitted', async (
   fireEvent.click(screen.getByRole('radio', { name: 'Yes' }));
   fireEvent.click(screen.getByRole('button', { name: /submit assessment/i }));
   expect(await screen.findByText('1 of 2 correct')).toBeTruthy();
-  expect(screen.getByText('Rated 8/10 before the test')).toBeTruthy();
+  expect(screen.getByRole('img', { name: '4 of 5 stars' })).toBeTruthy();
   expect(screen.getByText('Not tested')).toBeTruthy();
 });
 
