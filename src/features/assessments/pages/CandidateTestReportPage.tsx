@@ -3,7 +3,7 @@ import { ArrowLeft } from 'lucide-react';
 import { Alert } from '@/components/common/Alert.js';
 import { Button } from '@/components/common/Button.js';
 import { Loader } from '@/components/common/Loader.js';
-import { AssessmentHistoryLayout } from '@/features/assessments/components/AssessmentHistoryLayout.js';
+import { CandidateLayout } from '@/features/candidates/components/CandidateLayout.js';
 import { TestReportDetails } from '@/features/assessments/components/TestReportDetails.js';
 import { useGetTestReportQuery } from '@/features/assessments/services/assessmentsApi.js';
 
@@ -14,7 +14,8 @@ export function CandidateTestReportPage() {
   const { data: report, isLoading } = useGetTestReportQuery(appId, { skip: !appId });
 
   return (
-    <AssessmentHistoryLayout
+    <CandidateLayout
+      active="tests"
       title="Test report"
       subtitle="Your score, answers and results for each skill."
       breadcrumbs={[{ label: 'Assessment history', href: '/candidate/tests' }, { label: 'Test report', current: true }]}
@@ -27,6 +28,6 @@ export function CandidateTestReportPage() {
           </>
         )}
       </div>
-    </AssessmentHistoryLayout>
+    </CandidateLayout>
   );
 }

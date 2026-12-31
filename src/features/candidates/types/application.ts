@@ -15,3 +15,9 @@ export interface Application {
   skill_ratings?: any[];
   interviews?: any[];
 }
+
+/** The entries of the candidate menu. */
+export type CandidateSection = 'applications' | 'availability' | 'resume-optimizer' | 'tests';
+
+/** True once the candidate can share interview times for this application. */
+export const hasInterviewStage = (app: { status: string }) => ['SHORTLISTED', 'INTERVIEW_SCHEDULED'].includes(app.status);

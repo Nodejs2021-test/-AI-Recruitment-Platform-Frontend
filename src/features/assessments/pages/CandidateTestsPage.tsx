@@ -5,7 +5,7 @@ import { Badge } from '@/components/common/Badge.js';
 import { Card } from '@/components/common/Card.js';
 import { EmptyState } from '@/components/common/EmptyState.js';
 import { Loader } from '@/components/common/Loader.js';
-import { AssessmentHistoryLayout } from '@/features/assessments/components/AssessmentHistoryLayout.js';
+import { CandidateLayout } from '@/features/candidates/components/CandidateLayout.js';
 import { useGetCandidateTestsQuery } from '@/features/assessments/services/assessmentsApi.js';
 import { TEST_OUTCOMES } from '@/utils/constants.js';
 
@@ -14,7 +14,8 @@ export function CandidateTestsPage() {
   const tests = data?.tests || [];
 
   return (
-    <AssessmentHistoryLayout
+    <CandidateLayout
+      active="tests"
       title="My Assessment History"
       subtitle="Test scores, outcomes, and skill results for each position you applied for."
       breadcrumbs={[{ label: 'Assessment history', current: true }]}
@@ -43,6 +44,6 @@ export function CandidateTestsPage() {
           </ul>
         </Card>
       )}
-    </AssessmentHistoryLayout>
+    </CandidateLayout>
   );
 }
