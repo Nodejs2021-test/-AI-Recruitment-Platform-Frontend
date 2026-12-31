@@ -30,6 +30,25 @@ You need Node.js 18 or newer.
 
 If npm reports `Cannot find module` because the project path contains `&`, run `node scripts/fix-bins.js` once.
 
+## Docker
+
+The `Dockerfile` has a `dev` stage that updates the page when code changes and a `production` stage (the default) that serves the built app with Nginx.
+
+```bash
+docker build --build-arg VITE_BACKEND_URL=https://your-backend.example.com -t hiredesk-web .
+docker run -p 5174:5174 hiredesk-web
+```
+
+The backend address is written into the app when it is built, so a new address needs a new build. `.env` is not used by the image.
+
+To run the frontend and backend together with live updates, use this from the folder that holds both projects:
+
+```bash
+docker compose -f docker-compose.dev.yml up --watch
+```
+
+GitHub Actions (`.github/workflows/ci.yml`) runs lint and tests and builds the production image for every pull request and every change to `main`.
+
 ## Folder structure
 
 ```text

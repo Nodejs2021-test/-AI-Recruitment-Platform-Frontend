@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint and test in the development image
+        run: |
+          docker build --target dev -t frontend-dev .
+          docker run --rm frontend-dev sh -c "npm run lint && npm test"
+      - name: Build the production image
+        run: docker build --target production .
