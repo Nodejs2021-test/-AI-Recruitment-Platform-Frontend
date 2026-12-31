@@ -1,4 +1,5 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import { ChevronRight, Home } from 'lucide-react';
 
 export interface BreadcrumbItem {
@@ -14,12 +15,13 @@ interface BreadcrumbProps {
 }
 
 export const Breadcrumb: React.FC<BreadcrumbProps> = ({ items, showHome = true }) => {
+  const navigate = useNavigate();
   const normalizedItems: BreadcrumbItem[] = showHome
     ? [{ label: 'Workspace', href: '/' }, ...items]
     : items;
 
   return (
-    <nav aria-label="Breadcrumb" className="mb-3 min-w-0">
+    <nav aria-label="Breadcrumb" className="mb-4 min-w-0">
       <ol className="flex items-center gap-1.5 text-xs text-muted-foreground overflow-hidden">
         {normalizedItems.map((item, index) => (
           <li key={`${item.label}-${index}`} className="flex items-center gap-1.5 min-w-0">
@@ -34,7 +36,7 @@ export const Breadcrumb: React.FC<BreadcrumbProps> = ({ items, showHome = true }
                 type="button"
                 onClick={() => {
                   if (item.onClick) item.onClick();
-                  else if (item.href) window.location.assign(item.href);
+                  else if (item.href) navigate(item.href);
                 }}
                 className="truncate hover:text-foreground transition-colors"
               >

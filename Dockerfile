@@ -1,40 +1,45 @@
-# ── Stage 1: Build the React Application ─────────────────────────────────────
-FROM node:20-alpine AS builder
+# Stages: base (dependencies) -> dev (updates on change) / builder -> production (the default).
+FROM node:22-alpine AS base
 
 WORKDIR /app
 
-# Copy dependency manifests and fix-bins script
-COPY package*.json ./
-COPY scripts/ ./scripts/
+# Dependencies come first, so a code change does not reinstall them.
+COPY package.json package-lock.json ./
+COPY scripts ./scripts
+RUN npm ci --no-audit --no-fund
 
-# Install dependencies
-RUN npm install
 
-# Copy application source code
+FROM base AS dev
+
 COPY . .
-
-# Build argument for backend API URL (baked into client-side JS bundle by Vite)
-ARG VITE_BACKEND_URL=http://localhost:8001
-ENV VITE_BACKEND_URL=$VITE_BACKEND_URL
-
-# Build production bundle
-RUN npm run build
-
-# ── Stage 2: Serve with Nginx ────────────────────────────────────────────────
-FROM nginx:alpine
-
-# Default port to 5174 for local runs; Render overrides $PORT dynamically
-ENV PORT=5174
-
-# Remove default nginx static files
-RUN rm -rf /usr/share/nginx/html/*
-
-# Copy built distribution from builder stage
-COPY --from=builder /app/dist /usr/share/nginx/html
-
-# Copy custom nginx template (Nginx automatically substitutes ${PORT} into /etc/nginx/conf.d/default.conf on startup)
-COPY nginx.conf /etc/nginx/templates/default.conf.template
 
 EXPOSE 5174
 
-CMD ["nginx", "-g", "daemon off;"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --start-interval=2s --retries=3 \
+    CMD wget -q --spider http://127.0.0.1:5174/ || exit 1
+
+CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
+
+
+FROM base AS builder
+
+COPY . .
+
+# Vite writes these into the bundle. Without a backend address the app uses the default in services/endpoints.ts.
+ARG VITE_BACKEND_URL=
+ARG VITE_PREMIUM_UPGRADE_ENABLED=false
+RUN VITE_BACKEND_URL="$VITE_BACKEND_URL" VITE_PREMIUM_UPGRADE_ENABLED="$VITE_PREMIUM_UPGRADE_ENABLED" npm run build
+
+
+FROM nginx:alpine AS production
+
+# The host may set another port. Nginx fills it into the template when it starts.
+ENV PORT=5174
+
+COPY nginx.conf /etc/nginx/templates/default.conf.template
+COPY --from=builder /app/dist /usr/share/nginx/html
+
+EXPOSE 5174
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --start-interval=2s --retries=3 \
+    CMD wget -q --spider "http://127.0.0.1:$PORT/" || exit 1

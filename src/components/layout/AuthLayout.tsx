@@ -1,58 +1,52 @@
-import React from 'react';
-import { CheckCircle2 } from 'lucide-react';
-import { BrandLogo } from './BrandLogo.js';
+import type { ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ArrowLeft, Check } from 'lucide-react';
+import { BrandLogo } from '@/components/layout/BrandLogo.js';
+
+const POINTS = [
+  'One profile and CV for every application',
+  'Assessments based on the skills each candidate rates',
+  'Interviews, notes and decisions in one place',
+];
 
 interface AuthLayoutProps {
-  children: React.ReactNode;
-  marketingTitle: React.ReactNode;
-  marketingDesc: string;
+  title?: string;
+  description?: string;
+  showBackToLogin?: boolean;
+  /** Shown below the form, such as a link to the other page. */
+  footer?: ReactNode;
+  children: ReactNode;
 }
 
-export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, marketingTitle, marketingDesc }) => {
+export function AuthLayout({ title, description, showBackToLogin, footer, children }: AuthLayoutProps) {
+  const navigate = useNavigate();
   return (
-    <div className="min-h-screen flex bg-background">
-      {/* Left Side: Auth Form */}
-      <div className="w-full md:w-5/12 lg:w-[480px] flex flex-col justify-center px-6 sm:px-10 lg:px-12 py-10 bg-card border-b md:border-b-0 md:border-r z-10 relative shrink-0">
-        {children}
-      </div>
-
-      {/* Right Side: Enterprise Panel */}
-      <div className="hidden md:flex flex-1 flex-col justify-between p-12 lg:p-16 relative overflow-hidden bg-slate-950 text-slate-100">
-
-        <div className="relative z-10">
-          <BrandLogo inverted />
+    <div className="flex min-h-screen bg-background">
+      <main className="flex w-full shrink-0 flex-col justify-center border-r bg-card px-6 py-10 sm:px-10 md:w-1/2 lg:w-[480px] lg:px-12">
+        <div className="mx-auto w-full max-w-sm">
+          <div className="mb-8"><BrandLogo onClick={() => navigate('/')} /></div>
+          {showBackToLogin && (
+            <button type="button" onClick={() => navigate('/login')} className="mb-4 flex items-center gap-1.5 rounded-sm text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <ArrowLeft aria-hidden="true" className="h-4 w-4" /> Back to login
+            </button>
+          )}
+          {title && <h1 className="text-2xl font-semibold">{title}</h1>}
+          {description && <p className="mt-1.5 text-sm text-muted-foreground">{description}</p>}
+          <div className="mt-6">{children}</div>
+          {footer && <p className="mt-8 text-center text-sm text-muted-foreground">{footer}</p>}
         </div>
-
-        <div className="relative z-10 max-w-lg">
-          <h2 className="text-3xl lg:text-4xl font-semibold tracking-tight mb-4 leading-tight text-white">
-            {marketingTitle}
-          </h2>
-          <p className="text-base text-slate-400 leading-relaxed mb-8">
-            {marketingDesc}
-          </p>
-
-          <ul className="space-y-3 text-sm text-slate-300">
-            <li className="flex items-center gap-2.5">
-              <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0" />
-              Structured resume screening and skill-gap insights
-            </li>
-            <li className="flex items-center gap-2.5">
-              <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0" />
-              Adaptive technical assessments with detailed reports
-            </li>
-            <li className="flex items-center gap-2.5">
-              <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0" />
-              End-to-end scheduling, interviews, and hiring audit trail
-            </li>
+      </main>
+      <aside className="hidden flex-1 items-center justify-center p-12 md:flex">
+        <div className="max-w-md">
+          <p className="text-3xl font-semibold leading-tight">Hiring, from application to offer.</p>
+          <p className="mt-3 text-base leading-relaxed text-muted-foreground">Candidates apply, take a short assessment and book their interview. Recruiters follow every step.</p>
+          <ul className="mt-8 space-y-3 text-sm">
+            {POINTS.map((point) => (
+              <li key={point} className="flex items-center gap-2.5"><Check aria-hidden="true" className="h-4 w-4 shrink-0 text-primary" />{point}</li>
+            ))}
           </ul>
         </div>
-
-        <div className="relative z-10 text-xs text-slate-500">
-          Enterprise Talent Acquisition Workspace
-        </div>
-      </div>
+      </aside>
     </div>
   );
-};
-
-export default AuthLayout;
+}

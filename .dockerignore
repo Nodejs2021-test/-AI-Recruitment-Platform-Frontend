@@ -1,11 +1,19 @@
+# Local settings must not end up in the bundle; pass them as build arguments.
+.env
+.env.*
+
+.git
+.github
+.gitignore
+.dockerignore
+Dockerfile
+
 node_modules
 dist
-.git
-.gitignore
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
+*.local
+*.tsbuildinfo
+*.log
+
 .idea
 .vscode
 .DS_Store
-*.local

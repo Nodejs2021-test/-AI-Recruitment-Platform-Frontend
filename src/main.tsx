@@ -1,20 +1,19 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import './index.css';
-import App from './App.tsx';
+import './styles/globals.css';
+import App from './App.js';
 
-// Programmatically set favicon and document title using pure React/JS
-if (typeof document !== 'undefined') {
-  document.title = 'RecruitAI - AI Recruitment & Talent Evaluation Platform';
-  let faviconLink: HTMLLinkElement | null = document.querySelector("link[rel*='icon']");
-  if (!faviconLink) {
-    faviconLink = document.createElement('link');
-    faviconLink.type = 'image/svg+xml';
-    faviconLink.rel = 'icon';
-    document.getElementsByTagName('head')[0].appendChild(faviconLink);
-  }
-  faviconLink.href = '/favicon.svg';
-}
+// Older versions stored a colour theme choice.
+localStorage.removeItem('theme_mode');
+
+// After a release, a tab opened earlier may ask for a page file that no longer exists: load the new version.
+const RELOADED_AT = 'reloaded_for_update_at';
+window.addEventListener('vite:preloadError', (event) => {
+  if (Date.now() - Number(sessionStorage.getItem(RELOADED_AT)) < 60_000) return;
+  sessionStorage.setItem(RELOADED_AT, String(Date.now()));
+  event.preventDefault();
+  window.location.reload();
+});
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
