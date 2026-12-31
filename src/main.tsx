@@ -1,20 +1,10 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import './index.css';
-import App from './App.tsx';
+import './styles/globals.css';
+import App from './App.js';
 
-// Programmatically set favicon and document title using pure React/JS
-if (typeof document !== 'undefined') {
-  document.title = 'HireDesk - AI Recruitment & Talent Evaluation Platform';
-  let faviconLink: HTMLLinkElement | null = document.querySelector("link[rel*='icon']");
-  if (!faviconLink) {
-    faviconLink = document.createElement('link');
-    faviconLink.type = 'image/svg+xml';
-    faviconLink.rel = 'icon';
-    document.getElementsByTagName('head')[0].appendChild(faviconLink);
-  }
-  faviconLink.href = '/favicon.svg';
-}
+// Older versions stored a colour theme choice.
+localStorage.removeItem('theme_mode');
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

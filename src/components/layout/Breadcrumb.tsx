@@ -21,7 +21,7 @@ export const Breadcrumb: React.FC<BreadcrumbProps> = ({ items, showHome = true }
     : items;
 
   return (
-    <nav aria-label="Breadcrumb" className="mb-3 min-w-0">
+    <nav aria-label="Breadcrumb" className="mb-4 min-w-0">
       <ol className="flex items-center gap-1.5 text-xs text-muted-foreground overflow-hidden">
         {normalizedItems.map((item, index) => (
           <li key={`${item.label}-${index}`} className="flex items-center gap-1.5 min-w-0">
